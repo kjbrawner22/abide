@@ -1,8 +1,30 @@
 import '../rules/quiet_window.dart';
 
+/// Which app "Text" opens for a person.
+enum Messenger {
+  sms('Messages'),
+  signal('Signal'),
+  whatsapp('WhatsApp');
+
+  const Messenger(this.label);
+  final String label;
+
+  /// Signal and WhatsApp open a chat by full international number.
+  bool get needsInternationalNumber => this != Messenger.sms;
+
+  /// Whether the app can be handed a pre-written message. Signal can't, so
+  /// Abide copies the draft for the person to paste.
+  bool get acceptsDraft => this != Messenger.signal;
+}
+
 /// Someone the person might call or text instead of scrolling.
 class Person {
-  const Person({required this.id, required this.name, required this.phone});
+  const Person({
+    required this.id,
+    required this.name,
+    required this.phone,
+    this.messenger = Messenger.sms,
+  });
 
   final String id;
   final String name;
@@ -10,11 +32,27 @@ class Person {
   /// As picked from the system contact picker. Stored on-device only.
   final String phone;
 
+  /// The app this person is usually messaged in.
+  final Messenger messenger;
+
   String get firstName => name.trim().split(RegExp(r'\s+')).first;
 
-  Map<String, Object?> toJson() => {'id': id, 'name': name, 'phone': phone};
-  factory Person.fromJson(Map<String, Object?> j) =>
-      Person(id: j['id'] as String, name: j['name'] as String, phone: j['phone'] as String);
+  Person copyWith({String? name, String? phone, Messenger? messenger}) => Person(
+        id: id,
+        name: name ?? this.name,
+        phone: phone ?? this.phone,
+        messenger: messenger ?? this.messenger,
+      );
+
+  Map<String, Object?> toJson() =>
+      {'id': id, 'name': name, 'phone': phone, 'messenger': messenger.name};
+
+  factory Person.fromJson(Map<String, Object?> j) => Person(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        phone: j['phone'] as String,
+        messenger: Messenger.values.asNameMap()[j['messenger']] ?? Messenger.sms,
+      );
 }
 
 /// The accountability partner: a [Person] who may also hold a PIN.

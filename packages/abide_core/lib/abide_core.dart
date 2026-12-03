@@ -6,6 +6,7 @@ export 'src/journal/journal.dart';
 export 'src/pause/pause_flow.dart';
 export 'src/pause/pin_hasher.dart';
 export 'src/people/people.dart';
+export 'src/people/phone_numbers.dart';
 export 'src/rhythm/daily_rhythm.dart';
 export 'src/rules/app_ref.dart';
 export 'src/rules/quiet_window.dart';

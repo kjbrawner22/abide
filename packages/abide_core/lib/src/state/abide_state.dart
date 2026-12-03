@@ -171,7 +171,12 @@ class AbideState {
     final list = [...people];
     final i = list.indexWhere((x) => x.id == p.id);
     i < 0 ? list.add(p) : list[i] = p;
-    return copyWith(people: list);
+    // The partner keeps its own copy: keep it in step (name, number, app).
+    final pt = partner;
+    final updatedPartner = pt != null && pt.person.id == p.id
+        ? Partner(person: p, pinHash: pt.pinHash, pinSalt: pt.pinSalt)
+        : null;
+    return copyWith(people: list, partner: updatedPartner);
   }
 
   AbideState removePerson(String id) =>

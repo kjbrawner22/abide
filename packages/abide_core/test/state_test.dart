@@ -55,4 +55,14 @@ void main() {
     expect(s.windows.firstWhere((w) => w.id == 'night-watch').startMinute, 22 * 60);
     expect(s.removeWindow('night-watch').windows.any((w) => w.id == 'night-watch'), isFalse);
   });
+
+  test('editing a person updates the partner copy, keeping the PIN', () {
+    const sam = Person(id: '2', name: 'Sam', phone: '556');
+    var s = AbideState.initial()
+        .upsertPerson(sam)
+        .copyWith(partner: const Partner(person: sam).withPin('h', 's'));
+    s = s.upsertPerson(sam.copyWith(messenger: Messenger.signal));
+    expect(s.partner!.person.messenger, Messenger.signal);
+    expect(s.partner!.hasPin, isTrue);
+  });
 }

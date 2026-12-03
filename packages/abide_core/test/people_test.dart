@@ -33,4 +33,43 @@ void main() {
     expect(ask, contains('pray for me'));
     expect(Drafts.askPartnerToPray(fromName: ''), startsWith("I'm having"));
   });
+
+  group('messenger', () {
+    test('defaults to Messages and survives JSON', () {
+      const p = Person(id: '1', name: 'Mom', phone: '555');
+      expect(p.messenger, Messenger.sms);
+      final back = Person.fromJson(p.copyWith(messenger: Messenger.signal).toJson());
+      expect(back.messenger, Messenger.signal);
+      expect(Person.fromJson({'id': '1', 'name': 'Mom', 'phone': '555'}).messenger, Messenger.sms);
+      expect(Person.fromJson({'id': '1', 'name': 'Mom', 'phone': '555', 'messenger': 'pager'}).messenger,
+          Messenger.sms);
+    });
+
+    test('Signal takes no draft; WhatsApp does', () {
+      expect(Messenger.signal.acceptsDraft, isFalse);
+      expect(Messenger.whatsapp.acceptsDraft, isTrue);
+      expect(Messenger.sms.needsInternationalNumber, isFalse);
+    });
+  });
+
+  group('PhoneNumbers.toE164', () {
+    test('already international', () {
+      expect(PhoneNumbers.toE164('+1 (555) 010-1234'), '+15550101234');
+      expect(PhoneNumbers.toE164('0044 7700 900123'), '+447700900123');
+    });
+    test('North America from the region', () {
+      expect(PhoneNumbers.toE164('(555) 010-1234', region: 'US'), '+15550101234');
+      expect(PhoneNumbers.toE164('1-555-010-1234', region: 'ca'), '+15550101234');
+      expect(PhoneNumbers.toE164('010-1234', region: 'US'), isNull, reason: 'too short to know');
+    });
+    test('trunk prefix dropped elsewhere', () {
+      expect(PhoneNumbers.toE164('07700 900123', region: 'GB'), '+447700900123');
+      expect(PhoneNumbers.toE164('030 1234567', region: 'DE'), '+49301234567');
+    });
+    test('unknown region or garbage is null', () {
+      expect(PhoneNumbers.toE164('5550101234'), isNull);
+      expect(PhoneNumbers.toE164('5550101234', region: 'ZZ'), isNull);
+      expect(PhoneNumbers.toE164('call me'), isNull);
+    });
+  });
 }

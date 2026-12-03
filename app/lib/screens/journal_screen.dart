@@ -169,7 +169,7 @@ class _EntryTile extends StatelessWidget {
               TextRow(entry.isAnswered ? 'Mark as still praying' : 'Mark answered',
                   onTap: () => Navigator.pop(c, 'answer')),
             if (person != null)
-              TextRow('Text ${person.firstName}', onTap: () => Navigator.pop(c, 'text')),
+              TextRow(ReachOut.textLabel(person), onTap: () => Navigator.pop(c, 'text')),
             TextRow('Edit', onTap: () => Navigator.pop(c, 'edit')),
             TextRow('Delete', dim: true, onTap: () => Navigator.pop(c, 'delete')),
           ],
@@ -183,7 +183,10 @@ class _EntryTile extends StatelessWidget {
             ? entry.copyWith(clearAnswered: true)
             : entry.copyWith(answeredAt: app.now())));
       case 'text':
-        await ReachOut.text(person!, Drafts.checkIn(person));
+        final result = await ReachOut.text(person!, Drafts.checkIn(person));
+        if (result == ReachResult.openedDraftCopied && context.mounted) {
+          toast(context, 'Draft copied — paste it in ${person.messenger.label}');
+        }
       case 'edit':
         final text = await promptText(context,
             title: 'Edit', initial: entry.text, multiline: true);

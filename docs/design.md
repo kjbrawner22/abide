@@ -45,6 +45,12 @@ not a lockout.
   choice takes one tap instead of a decision. Tapping the name swaps to someone else.
 - **Call** opens the native dialer with the number (`tel:`). The dialer is an
   essential app and is never blocked.
+- **Message with** (per person): Messages, Signal or WhatsApp. The button
+  reads "Text Mom", "Signal Mom" or "WhatsApp Mom". Signal and WhatsApp open
+  the chat by full international number (converted offline from the phone's
+  region), sent straight to the installed app — never a browser — falling
+  back to Messages if it isn't installed. Signal can't take a pre-written
+  message, so Abide copies the draft for the person to paste.
 - **Text** opens native Messages with an editable draft, e.g.
   "Thinking of you — how can I pray for you today?" Abide **never sends on its own**.
 - During Night Watch, **Call is hidden by default** (nobody wants a 11:40 PM

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../platform/abide_platform.dart';
+import '../reach_out.dart';
 import '../widgets/common.dart';
 import '../widgets/pin_pad.dart';
 
@@ -34,7 +35,7 @@ class PeopleScreen extends StatelessWidget {
           for (final p in app.state.people)
             TextRow(
               p.name,
-              subtitle: p.phone,
+              subtitle: p.messenger == Messenger.sms ? p.phone : '${p.phone} · ${p.messenger.label}',
               trailing: partner?.person.id == p.id ? 'Partner' : null,
               onTap: () => _personActions(context, app, p),
             ),
@@ -170,33 +171,71 @@ Future<Person?> _personForm(BuildContext context, {Person? initial}) {
   final app = AppScope.read(context);
   final name = TextEditingController(text: initial?.name);
   final phone = TextEditingController(text: initial?.phone);
+  var messenger = initial?.messenger ?? Messenger.sms;
+  String? phoneError;
+
   return showDialog<Person>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: Text(initial == null ? 'Add someone' : 'Edit'),
-      content: Column(mainAxisSize: MainAxisSize.min, children: [
-        TextField(controller: name, autofocus: true, decoration: const InputDecoration(labelText: 'Name')),
-        const SizedBox(height: 12),
-        TextField(
-            controller: phone,
-            keyboardType: TextInputType.phone,
-            decoration: const InputDecoration(labelText: 'Phone number')),
-      ]),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-        TextButton(
-          onPressed: () {
-            if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
-            Navigator.pop(
-                c,
-                Person(
-                    id: initial?.id ?? app.newId(),
-                    name: name.text.trim(),
-                    phone: phone.text.trim()));
-          },
-          child: const Text('Save'),
+    builder: (c) => StatefulBuilder(
+      builder: (c, setState) => AlertDialog(
+        title: Text(initial == null ? 'Add someone' : 'Edit'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            TextField(controller: name, autofocus: initial == null, decoration: const InputDecoration(labelText: 'Name')),
+            const SizedBox(height: 12),
+            TextField(
+              controller: phone,
+              keyboardType: TextInputType.phone,
+              decoration: InputDecoration(labelText: 'Phone number', errorText: phoneError, errorMaxLines: 3),
+              onChanged: (_) => setState(() => phoneError = null),
+            ),
+            const SizedBox(height: 16),
+            Text('Message with', style: Theme.of(c).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SegmentedButton<Messenger>(
+              showSelectedIcon: false,
+              segments: [
+                for (final m in Messenger.values) ButtonSegment(value: m, label: Text(m.label)),
+              ],
+              selected: {messenger},
+              onSelectionChanged: (v) => setState(() {
+                messenger = v.first;
+                phoneError = null;
+              }),
+            ),
+            if (!messenger.acceptsDraft)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  '${messenger.label} can\'t take a pre-written message, so Abide copies it for you to paste.',
+                  style: Theme.of(c).textTheme.bodySmall,
+                ),
+              ),
+          ]),
         ),
-      ],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          TextButton(
+            onPressed: () {
+              if (name.text.trim().isEmpty || phone.text.trim().isEmpty) return;
+              if (messenger.needsInternationalNumber &&
+                  PhoneNumbers.toE164(phone.text, region: ReachOut.region) == null) {
+                setState(() => phoneError =
+                    '${messenger.label} needs the full number with country code, like +1 555 010 1234.');
+                return;
+              }
+              Navigator.pop(
+                  c,
+                  Person(
+                      id: initial?.id ?? app.newId(),
+                      name: name.text.trim(),
+                      phone: phone.text.trim(),
+                      messenger: messenger));
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
     ),
   );
 }

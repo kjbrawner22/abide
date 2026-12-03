@@ -66,6 +66,19 @@ class _PauseScreenState extends State<PauseScreen> {
   Person? get _person => AppController.rotation
       .suggest(_app.state.people, cursor: _app.state.personCursor, swap: _swap);
 
+  /// Opens [p]'s chat in their app. Signal can't take a draft, so say it's
+  /// been copied, just before Signal opens.
+  Future<void> _message(BuildContext context, Person p, String body) async {
+    if (!p.messenger.acceptsDraft) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 3),
+        content: Text('Draft copied — paste it in ${p.messenger.label}'),
+      ));
+    }
+    await ReachOut.text(p, body);
+  }
+
   /// [then] runs after recording; when it opens another app (dialer,
   /// Messages) pass [leaves] so we don't pull the home screen over it.
   Future<void> _stepAway(PauseOutcome how,
@@ -219,8 +232,8 @@ class _PauseScreenState extends State<PauseScreen> {
           Expanded(
             child: OutlinedButton(
               onPressed: () => _stepAway(PauseOutcome.texted, leaves: true,
-                  then: () => ReachOut.text(person, Drafts.checkIn(person))),
-              child: Text('Text ${person.firstName}', overflow: TextOverflow.ellipsis),
+                  then: () => _message(context, person, Drafts.checkIn(person))),
+              child: Text(ReachOut.textLabel(person), overflow: TextOverflow.ellipsis),
             ),
           ),
         ]),
@@ -247,7 +260,7 @@ class _PauseScreenState extends State<PauseScreen> {
       if (partner != null && partner.person.id != person?.id) ...[
         OutlinedButton(
           onPressed: () => _stepAway(PauseOutcome.askedForPrayer, leaves: true,
-              then: () => ReachOut.text(
+              then: () => _message(context, 
                   partner.person, Drafts.askPartnerToPray(fromName: app.state.userName))),
           child: Text('Ask ${partner.person.firstName} to pray for you'),
         ),
@@ -302,7 +315,7 @@ class _PauseScreenState extends State<PauseScreen> {
         if (partner != null)
           OutlinedButton(
             onPressed: () => _stepAway(PauseOutcome.askedForPrayer, leaves: true,
-                then: () => ReachOut.text(
+                then: () => _message(context, 
                     partner.person, Drafts.askPartnerToPray(fromName: _app.state.userName))),
             child: Text('Ask $name to pray for you instead'),
           ),
