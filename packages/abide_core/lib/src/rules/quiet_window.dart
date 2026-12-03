@@ -46,6 +46,7 @@ class QuietWindow {
     this.scheduled = true,
     this.holdNotifications = true,
     this.peeks = 3,
+    this.peopleOnlyMessaging = true,
     this.kind = WindowKind.custom,
     this.tier = PauseTier.gentle,
     this.enabled = true,
@@ -100,6 +101,11 @@ class QuietWindow {
   /// How many times per occurrence the person may look at held
   /// notifications ("peeks"). 0 means none.
   final int peeks;
+
+  /// Messaging apps stay open, but only messages from People notify; other
+  /// chats wait quietly until the window ends. Applies when
+  /// [holdNotifications] is on.
+  final bool peopleOnlyMessaging;
 
   final WindowKind kind;
   final PauseTier tier;
@@ -164,6 +170,17 @@ class QuietWindow {
     return blocks(category);
   }
 
+  /// Whether this window (when in force) holds notifications from this app:
+  /// apps it pauses, plus messaging apps when [peopleOnlyMessaging] is on.
+  /// The per-app lists win: an allowed app is never held.
+  bool holdsNotificationsFrom(String appId, AppCategory category) {
+    if (!holdNotifications || category == AppCategory.essential) return false;
+    if (blockedAppIds.contains(appId)) return true;
+    if (allowedAppIds.contains(appId)) return false;
+    if (blocks(category)) return true;
+    return category == AppCategory.messaging && peopleOnlyMessaging;
+  }
+
   QuietWindow copyWith({
     String? name,
     Set<int>? weekdays,
@@ -176,6 +193,7 @@ class QuietWindow {
     bool? scheduled,
     bool? holdNotifications,
     int? peeks,
+    bool? peopleOnlyMessaging,
     WindowKind? kind,
     PauseTier? tier,
     bool? enabled,
@@ -193,6 +211,7 @@ class QuietWindow {
         scheduled: scheduled ?? this.scheduled,
         holdNotifications: holdNotifications ?? this.holdNotifications,
         peeks: peeks ?? this.peeks,
+        peopleOnlyMessaging: peopleOnlyMessaging ?? this.peopleOnlyMessaging,
         kind: kind ?? this.kind,
         tier: tier ?? this.tier,
         enabled: enabled ?? this.enabled,
@@ -211,6 +230,7 @@ class QuietWindow {
         'scheduled': scheduled,
         'holdNotifications': holdNotifications,
         'peeks': peeks,
+        'peopleOnlyMessaging': peopleOnlyMessaging,
         'kind': kind.name,
         'tier': tier.name,
         'enabled': enabled,
@@ -231,6 +251,7 @@ class QuietWindow {
         scheduled: j['scheduled'] as bool? ?? true,
         holdNotifications: j['holdNotifications'] as bool? ?? true,
         peeks: (j['peeks'] as int? ?? 3).clamp(0, maxPeeks),
+        peopleOnlyMessaging: j['peopleOnlyMessaging'] as bool? ?? true,
         kind: WindowKind.values.byName(j['kind'] as String? ?? 'custom'),
         tier: PauseTier.values.byName(j['tier'] as String? ?? 'gentle'),
         enabled: j['enabled'] as bool? ?? true,

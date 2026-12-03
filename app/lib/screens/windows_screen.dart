@@ -309,6 +309,16 @@ class _WindowEditorState extends State<WindowEditor> {
               onChanged: (v) => setState(() => _w = _w.copyWith(holdNotifications: v)),
             ),
             if (_w.holdNotifications)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Messaging apps: only People notify'),
+                subtitle: Text(_w.peopleOnlyMessaging
+                    ? 'Signal, WhatsApp and other chats stay open; messages from others wait quietly until the window ends.'
+                    : 'Every message from chat apps reaches you.'),
+                value: _w.peopleOnlyMessaging,
+                onChanged: (v) => setState(() => _w = _w.copyWith(peopleOnlyMessaging: v)),
+              ),
+            if (_w.holdNotifications)
               Row(children: [
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -2,6 +2,11 @@
 enum AppCategory {
   /// Phone, Messages, Maps, Camera, the Abide app itself. Never blockable.
   essential,
+
+  /// Chat apps (Signal, WhatsApp, Telegram…). Not paused by default windows;
+  /// during windows only People can notify from them (see
+  /// QuietWindow.peopleOnlyMessaging).
+  messaging,
   social,
   browser,
   news,

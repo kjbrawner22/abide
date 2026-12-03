@@ -65,8 +65,9 @@ class PeopleMatcher {
 extension NotificationRules on RuleEngine {
   /// Decide a notification from [app] posted at [now].
   ///
-  /// A notification is held only if the app would get the Pause right now
-  /// and the window pausing it holds notifications. People break through.
+  /// Held when a window in force holds notifications from this app: an app
+  /// it pauses, or a messaging app when only People may notify. People
+  /// always break through.
   NotificationVerdict notificationDecision({
     required AppRef app,
     required Policy policy,
@@ -75,16 +76,29 @@ extension NotificationRules on RuleEngine {
     List<Person> people = const [],
     Sender? sender,
   }) {
-    final d = decide(app: app, policy: policy, now: now, passes: passes);
-    final w = d.window;
-    if (d.allowed || w == null || !w.holdNotifications) {
-      return const NotificationVerdict(NotificationDecision.deliver);
+    const deliver = NotificationVerdict(NotificationDecision.deliver);
+    if (app.isEmergency) return deliver;
+    try {
+      if (app.category == AppCategory.essential || app.id == policy.selfAppId) return deliver;
+      final category = policy.categoryOverrides[app.id] ?? app.category;
+      if (category == AppCategory.essential || policy.alwaysAllowedAppIds.contains(app.id)) {
+        return deliver;
+      }
+      if (passes.any((p) => p.coversAt(app.id, now))) return deliver;
+
+      final holding = activeWindows(policy, now)
+          .where((w) => w.holdsNotificationsFrom(app.id, category))
+          .toList();
+      if (holding.isEmpty) return deliver;
+      if (sender != null && const PeopleMatcher().match(people, sender) != null) {
+        return const NotificationVerdict(NotificationDecision.breakThrough);
+      }
+      holding.sort((a, b) => b.tier.index.compareTo(a.tier.index));
+      return NotificationVerdict(NotificationDecision.hold,
+          window: holding.first, holdUntil: _releaseTime(app, policy, now));
+    } catch (_) {
+      return deliver; // fail open: never lose someone's message to a rule error
     }
-    if (sender != null && const PeopleMatcher().match(people, sender) != null) {
-      return const NotificationVerdict(NotificationDecision.breakThrough);
-    }
-    return NotificationVerdict(NotificationDecision.hold,
-        window: w, holdUntil: _releaseTime(app, policy, now));
   }
 
   /// When [app]'s notifications stop being held: the end of the holding
@@ -96,7 +110,7 @@ extension NotificationRules on RuleEngine {
     DateTime? endAt(DateTime t) {
       DateTime? until;
       for (final x in activeWindows(policy, t)) {
-        if (!x.holdNotifications || !x.blocksApp(app.id, category)) continue;
+        if (!x.holdsNotificationsFrom(app.id, category)) continue;
         final end = activeUntil(policy, x, t);
         if (end != null && (until == null || end.isAfter(until))) until = end;
       }

@@ -27,7 +27,8 @@
     "tier": "gentle",
     "enabled": true,
     "holdNotifications": true,
-    "peeks": 3
+    "peeks": 3,
+    "peopleOnlyMessaging": true
    },
    {
     "id": "sabbath",
@@ -48,7 +49,8 @@
     "tier": "withFriend",
     "enabled": true,
     "holdNotifications": true,
-    "peeks": 3
+    "peeks": 3,
+    "peopleOnlyMessaging": true
    },
    {
     "id": "fri-late",
@@ -65,7 +67,8 @@
     "tier": "firm",
     "enabled": true,
     "holdNotifications": false,
-    "peeks": 3
+    "peeks": 3,
+    "peopleOnlyMessaging": true
    },
    {
     "id": "off",
@@ -88,7 +91,8 @@
     "tier": "gentle",
     "enabled": false,
     "holdNotifications": true,
-    "peeks": 3
+    "peeks": 3,
+    "peopleOnlyMessaging": true
    },
    {
     "id": "work",
@@ -122,7 +126,8 @@
     "tier": "gentle",
     "enabled": true,
     "holdNotifications": true,
-    "peeks": 3
+    "peeks": 3,
+    "peopleOnlyMessaging": false
    },
    {
     "id": "deep-work",
@@ -143,7 +148,8 @@
     "tier": "firm",
     "enabled": true,
     "holdNotifications": true,
-    "peeks": 3
+    "peeks": 3,
+    "peopleOnlyMessaging": true
    }
   ],
   "alwaysAllowed": [
@@ -566,6 +572,18 @@
     "allowed": true,
     "reason": "noActiveWindow"
    }
+  },
+  {
+   "name": "messaging app opens during Night Watch",
+   "app": {
+    "id": "org.thoughtcrime.securesms",
+    "category": "messaging"
+   },
+   "now": "2026-12-07T22:00:00",
+   "expect": {
+    "allowed": true,
+    "reason": "categoryNotBlocked"
+   }
   }
  ],
  "people": [
@@ -733,6 +751,75 @@
    "now": "2026-12-07T10:00:00",
    "expect": {
     "decision": "deliver"
+   }
+  },
+  {
+   "name": "messaging at night: stranger held until 7",
+   "app": {
+    "id": "org.thoughtcrime.securesms",
+    "category": "messaging"
+   },
+   "now": "2026-12-07T22:00:00",
+   "sender": {
+    "name": "Group chat"
+   },
+   "expect": {
+    "decision": "hold",
+    "holdUntil": "2026-12-08T07:00:00"
+   }
+  },
+  {
+   "name": "messaging at night: Mom breaks through",
+   "app": {
+    "id": "org.thoughtcrime.securesms",
+    "category": "messaging"
+   },
+   "now": "2026-12-07T22:00:00",
+   "sender": {
+    "name": "Mom"
+   },
+   "expect": {
+    "decision": "breakThrough"
+   }
+  },
+  {
+   "name": "messaging outside windows delivered",
+   "app": {
+    "id": "com.whatsapp",
+    "category": "messaging"
+   },
+   "now": "2026-12-07T12:00:00",
+   "expect": {
+    "decision": "deliver"
+   }
+  },
+  {
+   "name": "window opted out of people-only: messaging delivered",
+   "app": {
+    "id": "com.whatsapp",
+    "category": "messaging"
+   },
+   "now": "2026-12-07T10:00:00",
+   "sender": {
+    "name": "Pat"
+   },
+   "expect": {
+    "decision": "deliver"
+   }
+  },
+  {
+   "name": "another window's allowlist doesn't apply at night",
+   "app": {
+    "id": "com.slack",
+    "category": "messaging"
+   },
+   "now": "2026-12-07T22:00:00",
+   "sender": {
+    "name": "Pat"
+   },
+   "expect": {
+    "decision": "hold",
+    "holdUntil": "2026-12-08T07:00:00"
    }
   }
  ]

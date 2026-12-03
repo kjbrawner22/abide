@@ -82,4 +82,33 @@ void main() {
     expect(saved.phone, '+1 555 010 1234');
     expect(find.text('+1 555 010 1234 · Signal'), findsOneWidget);
   });
+
+  testWidgets('Signal (messaging) opens straight through during Night Watch', (tester) async {
+    final h = await pumpAbide(tester, at: DateTime(2026, 12, 7, 22));
+    h.platform.simulatePause(const PauseRequest(
+        appId: 'org.thoughtcrime.securesms', label: 'Signal', category: AppCategory.messaging));
+    await tester.pumpAndSettle();
+    expect(find.byType(PauseScreen), findsNothing);
+    expect(h.platform.launched, ['org.thoughtcrime.securesms']);
+  });
+
+  testWidgets('window editor: messaging people-only switch saves', (tester) async {
+    final h = await pumpAbide(tester, at: DateTime(2026, 12, 7, 12));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Quiet windows'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Night Watch'));
+    await tester.pumpAndSettle();
+    final sw = find.text('Messaging apps: only People notify');
+    await tester.scrollUntilVisible(sw, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(sw);
+    await tester.pump();
+    expect(find.text('Every message from chat apps reaches you.'), findsOneWidget);
+    await tester.tap(find.text('Save').first);
+    await tester.pumpAndSettle();
+    expect(h.controller.state.windows.firstWhere((w) => w.id == 'night-watch').peopleOnlyMessaging, isFalse);
+  });
 }

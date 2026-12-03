@@ -63,6 +63,7 @@ String _minutes(Duration d) =>
 
 String categoryLabel(AppCategory c) => switch (c) {
       AppCategory.essential => 'Essential',
+      AppCategory.messaging => 'Messaging',
       AppCategory.social => 'Social',
       AppCategory.browser => 'Web browsers',
       AppCategory.news => 'News',

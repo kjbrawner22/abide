@@ -118,4 +118,47 @@ void main() {
       expect(QuietWindow.fromJson(night.toJson()..['peeks'] = 99).peeks, QuietWindow.maxPeeks);
     });
   });
+
+  group('messaging apps', () {
+    const signal = AppRef(id: 'signal', category: AppCategory.messaging);
+
+    test('open freely in every default window', () {
+      final all = Policy(windows: defaultWindows());
+      expect(engine.decide(app: signal, policy: all, now: mon(22)).allowed, isTrue);
+      expect(engine.decide(app: signal, policy: all, now: sun(14)).allowed, isTrue);
+    });
+
+    test('only People notify during a window; others wait until it ends', () {
+      expect(verdict(signal, p, mon(22), sender: const Sender(name: 'Mom')).decision,
+          NotificationDecision.breakThrough);
+      final v = verdict(signal, p, mon(22), sender: const Sender(name: 'Book club'));
+      expect(v.decision, NotificationDecision.hold);
+      expect(v.holdUntil, DateTime(2026, 12, 8, 7));
+      expect(verdict(signal, p, mon(12)).decision, NotificationDecision.deliver);
+    });
+
+    test('a window can opt out', () {
+      final open = Policy(windows: [night.copyWith(peopleOnlyMessaging: false)]);
+      expect(verdict(signal, open, mon(22)).decision, NotificationDecision.deliver);
+    });
+
+    test('the window allowlist wins; holding off means delivered', () {
+      final allowed = Policy(windows: [night.copyWith(allowedAppIds: {'signal'})]);
+      expect(verdict(signal, allowed, mon(22)).decision, NotificationDecision.deliver);
+      final noHold = Policy(windows: [night.copyWith(holdNotifications: false)]);
+      expect(verdict(signal, noHold, mon(22)).decision, NotificationDecision.deliver);
+    });
+
+    test('a window that pauses messaging pauses the app too', () {
+      final strict = Policy(windows: [night.copyWith(blockedCategories: {...distractingCategories, AppCategory.messaging})]);
+      expect(engine.decide(app: signal, policy: strict, now: mon(22)).allowed, isFalse);
+    });
+
+    test('defaults: people-only on, and JSON keeps the opt-out', () {
+      expect(night.peopleOnlyMessaging, isTrue);
+      final back = QuietWindow.fromJson(night.copyWith(peopleOnlyMessaging: false).toJson());
+      expect(back.peopleOnlyMessaging, isFalse);
+      expect(QuietWindow.fromJson(night.toJson()..remove('peopleOnlyMessaging')).peopleOnlyMessaging, isTrue);
+    });
+  });
 }

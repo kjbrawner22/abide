@@ -14,7 +14,7 @@ import java.util.Locale
  */
 object PolicyEvaluator {
 
-    enum class Category { essential, social, browser, news, games, video, shopping, other }
+    enum class Category { essential, messaging, social, browser, news, games, video, shopping, other }
 
     enum class Tier { gentle, firm, withFriend }
 
@@ -32,7 +32,17 @@ object PolicyEvaluator {
         val scheduled: Boolean = true,
         val holdNotifications: Boolean = true,
         val peeks: Int = 3,
+        val peopleOnlyMessaging: Boolean = true,
     ) {
+        /** Same as QuietWindow.holdsNotificationsFrom in Dart. */
+        fun holdsNotificationsFrom(appId: String, category: Category): Boolean {
+            if (!holdNotifications || category == Category.essential) return false
+            if (appId in blockedApps) return true
+            if (appId in allowedApps) return false
+            if (allowOnly || category in blocked) return true
+            return category == Category.messaging && peopleOnlyMessaging
+        }
+
         /** End (epoch ms) of the scheduled occurrence in force, or null. */
         fun scheduledEndMs(now: LocalNow): Long? {
             if (!isActive(now)) return null
@@ -146,23 +156,30 @@ object PolicyEvaluator {
         senderName: String = "",
         senderPhone: String = "",
     ): NotificationVerdict {
-        val d = decide(app, policy, now, passes)
-        val w = policy?.windows?.firstOrNull { it.id == d.windowId }
-        if (d.allowed || w == null || !w.holdNotifications) return NotificationVerdict(NotificationDecision.deliver)
-        if ((senderName.isNotEmpty() || senderPhone.isNotEmpty()) && matchesPerson(people, senderName, senderPhone)) {
-            return NotificationVerdict(NotificationDecision.breakThrough)
-        }
+        val deliver = NotificationVerdict(NotificationDecision.deliver)
+        if (app.isEmergency) return deliver
         return try {
-            NotificationVerdict(NotificationDecision.hold, w.id, releaseMs(app, policy!!, now))
+            policy!!
+            if (app.category == Category.essential || app.id == policy.selfAppId) return deliver
+            val category = policy.categoryOverrides[app.id] ?: app.category
+            if (category == Category.essential || app.id in policy.alwaysAllowed) return deliver
+            if (passes.any { it.appId == app.id && now.epochMs < it.expiresAtMs }) return deliver
+            val holding = policy.windows.filter { policy.isActive(it, now) && it.holdsNotificationsFrom(app.id, category) }
+            if (holding.isEmpty()) return deliver
+            if ((senderName.isNotEmpty() || senderPhone.isNotEmpty()) && matchesPerson(people, senderName, senderPhone)) {
+                return NotificationVerdict(NotificationDecision.breakThrough)
+            }
+            val w = holding.sortedByDescending { it.tier.ordinal }.first()
+            NotificationVerdict(NotificationDecision.hold, w.id, releaseMs(app, policy, now))
         } catch (e: Exception) {
-            NotificationVerdict(NotificationDecision.deliver) // fail open
+            deliver // fail open
         }
     }
 
     private fun releaseMs(app: App, policy: Policy, now: LocalNow): Long? {
         val category = policy.categoryOverrides[app.id] ?: app.category
         fun endAt(t: LocalNow): Long? = policy.windows
-            .filter { policy.isActive(it, t) && it.holdNotifications && it.blocksApp(app.id, category) }
+            .filter { policy.isActive(it, t) && it.holdsNotificationsFrom(app.id, category) }
             .mapNotNull { policy.activeUntilMs(it, t) }
             .maxOrNull()
         var until = endAt(now)
@@ -253,6 +270,7 @@ object PolicyEvaluator {
                     scheduled = w.optBoolean("scheduled", true),
                     holdNotifications = w.optBoolean("holdNotifications", true),
                     peeks = w.optInt("peeks", 3),
+                    peopleOnlyMessaging = w.optBoolean("peopleOnlyMessaging", true),
                 )
             }
         }

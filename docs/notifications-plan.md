@@ -13,6 +13,7 @@ deliberate "peeks" in between.
 | Held count on home | **No count.** "Notifications held until 7:00 AM · 2 peeks left." |
 | Sound | **Fully silent** via Do Not Disturb; allowed apps and People get one gentle Abide alert instead of their own. |
 | People | **Always break through**, even from paused apps (e.g. Mom on WhatsApp). |
+| Messaging apps | **A "Messaging" category** (Signal, WhatsApp, Telegram, Messenger, Slack…) that windows don't pause. During every holding window **only People notify** from them; other chats wait quietly until the window ends. Per-window opt-out: *Messaging apps: only People notify*. The default Messages app is unchanged (essential, always delivered). |
 
 ## What "allowed" means
 

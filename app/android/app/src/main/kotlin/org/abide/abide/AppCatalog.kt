@@ -36,6 +36,24 @@ class AppCatalog(private val context: Context) {
         "com.instagram.barcelona" to Category.social,
         "com.bereal.ft" to Category.social,
         "com.discord" to Category.social,
+        // Chat apps declare themselves "social" to Android; they're messaging.
+        "org.thoughtcrime.securesms" to Category.messaging, // Signal
+        "com.whatsapp" to Category.messaging,
+        "com.whatsapp.w4b" to Category.messaging,
+        "org.telegram.messenger" to Category.messaging,
+        "org.telegram.messenger.web" to Category.messaging,
+        "com.facebook.orca" to Category.messaging, // Messenger
+        "com.facebook.mlite" to Category.messaging,
+        "com.viber.voip" to Category.messaging,
+        "jp.naver.line.android" to Category.messaging,
+        "com.tencent.mm" to Category.messaging, // WeChat
+        "com.kakao.talk" to Category.messaging,
+        "ch.threema.app" to Category.messaging,
+        "im.vector.app" to Category.messaging, // Element
+        "network.loki.messenger" to Category.messaging, // Session
+        "com.Slack" to Category.messaging,
+        "com.microsoft.teams" to Category.messaging,
+        "com.google.android.apps.dynamite" to Category.messaging, // Google Chat
         "com.zhiliaoapp.musically" to Category.video,
         "com.ss.android.ugc.trill" to Category.video,
         "com.google.android.youtube" to Category.video,

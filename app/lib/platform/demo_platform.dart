@@ -47,6 +47,7 @@ class DemoPlatform implements AbidePlatform {
     InstalledApp(id: 'com.chase.sig.android', label: 'Chase', category: AppCategory.other),
     InstalledApp(id: 'com.ubercab', label: 'Uber', category: AppCategory.other),
     InstalledApp(id: 'com.reddit.frontpage', label: 'Reddit', category: AppCategory.social),
+    InstalledApp(id: 'org.thoughtcrime.securesms', label: 'Signal', category: AppCategory.messaging),
   ];
 
   /// Lets a preview trigger the Pause as if Instagram had been opened.
