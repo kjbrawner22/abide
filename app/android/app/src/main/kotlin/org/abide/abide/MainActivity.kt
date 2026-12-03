@@ -1,0 +1,276 @@
+package org.abide.abide
+
+import android.app.role.RoleManager
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.ContactsContract
+import android.provider.Settings
+import android.text.TextUtils
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodCall
+import io.flutter.plugin.common.MethodChannel
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * Abide's single activity: the home screen (when chosen as launcher), the
+ * Pause (when the accessibility service brings it forward), and the bridge to
+ * Dart over `org.abide/platform`.
+ */
+class MainActivity : FlutterActivity() {
+
+    private var channel: MethodChannel? = null
+    private var pendingPause: Map<String, Any?>? = null
+    private var pendingContact: MethodChannel.Result? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        pendingPause = pauseFrom(intent)
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).also {
+            it.setMethodCallHandler(::onCall)
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val pause = pauseFrom(intent)
+        if (pause == null) {
+            // Home pressed while Abide is the launcher: back to the home screen itself.
+            if (intent.hasCategory(Intent.CATEGORY_HOME)) channel?.invokeMethod("homePressed", null)
+            return
+        }
+        val ch = channel
+        if (ch == null) pendingPause = pause else ch.invokeMethod("pauseRequested", pause)
+    }
+
+    private fun pauseFrom(intent: Intent?): Map<String, Any?>? {
+        val app = intent?.getStringExtra(EXTRA_PAUSE_APP) ?: return null
+        return mapOf(
+            "appId" to app,
+            "label" to (intent.getStringExtra(EXTRA_PAUSE_LABEL) ?: "this app"),
+            "category" to (intent.getStringExtra(EXTRA_PAUSE_CATEGORY) ?: "other"),
+            "windowId" to intent.getStringExtra(EXTRA_PAUSE_WINDOW),
+        ).also { intent.removeExtra(EXTRA_PAUSE_APP) }
+    }
+
+    private fun onCall(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            when (call.method) {
+                "status" -> result.success(
+                    mapOf(
+                        "authorized" to accessibilityEnabled(),
+                        "isDefaultLauncher" to isDefaultLauncher(),
+                        "notificationAccess" to notificationAccess(),
+                        "quietModeAccess" to QuietMode.hasAccess(this),
+                    )
+                )
+                "requestNotificationAccess" -> {
+                    // Ask to post our one gentle alert, then open the listener setting.
+                    if (Build.VERSION.SDK_INT >= 33 &&
+                        checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                    ) {
+                        requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), REQ_POST)
+                    }
+                    val me = ComponentName(this, AbideNotificationListener::class.java)
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, me.flattenToString())
+                    } else {
+                        Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")
+                    }
+                    startActivity(intent)
+                    result.success(null)
+                }
+                "requestQuietModeAccess" -> {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+                    result.success(null)
+                }
+                "privacyCheck" -> result.success(privacyCheck())
+                "heldNotifications" -> result.success(AbideNotificationListener.held())
+                "openNotification" -> result.success(AbideNotificationListener.open(call.argument<String>("key")!!))
+                "requestBlocking" -> {
+                    startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    result.success(null)
+                }
+                "openLauncherSettings" -> {
+                    openLauncherChooser()
+                    result.success(null)
+                }
+                "installedApps" -> result.success(
+                    AppCatalog(this).entries().map {
+                        mapOf("id" to it.id, "label" to it.label, "category" to it.category.name, "emergency" to it.isEmergency)
+                    }
+                )
+                "essentialApps" -> result.success(AppCatalog(this).essentials())
+                "launchApp" -> {
+                    val id = call.argument<String>("id")!!
+                    val launch = packageManager.getLaunchIntentForPackage(id)
+                    if (launch != null) {
+                        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(launch)
+                    }
+                    result.success(launch != null)
+                }
+                "sync" -> {
+                    PolicyStore(this).save(toNativeSync(call.argument<String>("json")!!))
+                    QuietMode.apply(this) // a session just started or ended
+                    result.success(null)
+                }
+                "pickContact" -> pickContact(result)
+                "takeInitialPauseRequest" -> {
+                    result.success(pendingPause)
+                    pendingPause = null
+                }
+                "goHome" -> {
+                    if (!isDefaultLauncher()) {
+                        startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    }
+                    result.success(null)
+                }
+                "openAppInfo" -> {
+                    startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.fromParts("package", packageName, null)))
+                    result.success(null)
+                }
+                "chooseAppsForWindow" -> result.success(null) // iOS only
+                else -> result.notImplemented()
+            }
+        } catch (e: Exception) {
+            result.error("abide", e.message, null)
+        }
+    }
+
+    /**
+     * Dart sends passes with local ISO times; the service compares epoch
+     * millis, so convert once here.
+     */
+    private fun toNativeSync(json: String): String {
+        val root = JSONObject(json)
+        val passes = root.optJSONArray("passes") ?: JSONArray()
+        val out = JSONArray()
+        for (i in 0 until passes.length()) {
+            val p = passes.getJSONObject(i)
+            val ms = PolicyEvaluator.parseLocalIso(p.getString("expiresAt")) ?: continue
+            out.put(JSONObject().put("appId", p.getString("appId")).put("expiresAtMs", ms))
+        }
+        root.put("passes", out)
+        return root.toString()
+    }
+
+    private fun accessibilityEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES)
+            ?: return false
+        val me = ComponentName(this, AbideAccessibilityService::class.java)
+        val splitter = TextUtils.SimpleStringSplitter(':').apply { setString(enabled) }
+        return splitter.any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    /**
+     * Read back, from Android's own records for this installed app, the two
+     * facts the privacy page promises: no internet permission (so Android
+     * blocks all network access) and no automatic backups.
+     */
+    private fun privacyCheck(): Map<String, Any> {
+        @Suppress("DEPRECATION")
+        val info = packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.GET_PERMISSIONS)
+        val requested = info.requestedPermissions?.toList().orEmpty()
+        val network = listOf(
+            android.Manifest.permission.INTERNET,
+            android.Manifest.permission.ACCESS_NETWORK_STATE,
+            android.Manifest.permission.ACCESS_WIFI_STATE,
+            android.Manifest.permission.CHANGE_NETWORK_STATE,
+        )
+        val backup = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_ALLOW_BACKUP) != 0
+        return mapOf(
+            "internet" to (android.Manifest.permission.INTERNET in requested),
+            "networkPermissions" to requested.filter { it in network },
+            "allPermissions" to requested,
+            "backupAllowed" to backup,
+        )
+    }
+
+    private fun notificationAccess(): Boolean {
+        val enabled = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        val me = ComponentName(this, AbideNotificationListener::class.java)
+        return enabled.split(':').any { ComponentName.unflattenFromString(it) == me }
+    }
+
+    private fun isDefaultLauncher(): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roles = getSystemService(RoleManager::class.java)
+            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME)) {
+                return roles.isRoleHeld(RoleManager.ROLE_HOME)
+            }
+        }
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        @Suppress("DEPRECATION")
+        val r = packageManager.resolveActivity(home, 0)
+        return r?.activityInfo?.packageName == packageName
+    }
+
+    private fun openLauncherChooser() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roles = getSystemService(RoleManager::class.java)
+            if (roles != null && roles.isRoleAvailable(RoleManager.ROLE_HOME) && !roles.isRoleHeld(RoleManager.ROLE_HOME)) {
+                @Suppress("DEPRECATION")
+                startActivityForResult(roles.createRequestRoleIntent(RoleManager.ROLE_HOME), REQ_HOME)
+                return
+            }
+        }
+        startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
+    }
+
+    /** System contact picker: returns one number without READ_CONTACTS. */
+    private fun pickContact(result: MethodChannel.Result) {
+        pendingContact?.success(null)
+        pendingContact = result
+        val pick = Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+        @Suppress("DEPRECATION")
+        startActivityForResult(pick, REQ_CONTACT)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_CONTACT) return
+        val result = pendingContact ?: return
+        pendingContact = null
+        val uri = data?.data
+        if (resultCode != RESULT_OK || uri == null) {
+            result.success(null)
+            return
+        }
+        val projection = arrayOf(
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+            ContactsContract.CommonDataKinds.Phone.NUMBER,
+        )
+        contentResolver.query(uri, projection, null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                result.success(mapOf("name" to c.getString(0), "phone" to c.getString(1)))
+                return
+            }
+        }
+        result.success(null)
+    }
+
+    companion object {
+        const val CHANNEL = "org.abide/platform"
+        const val EXTRA_PAUSE_APP = "org.abide.PAUSE_APP"
+        const val EXTRA_PAUSE_LABEL = "org.abide.PAUSE_LABEL"
+        const val EXTRA_PAUSE_CATEGORY = "org.abide.PAUSE_CATEGORY"
+        const val EXTRA_PAUSE_WINDOW = "org.abide.PAUSE_WINDOW"
+        private const val REQ_CONTACT = 4201
+        private const val REQ_HOME = 4202
+        private const val REQ_POST = 4203
+    }
+}

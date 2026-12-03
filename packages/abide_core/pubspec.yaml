@@ -1,0 +1,14 @@
+name: abide_core
+description: Platform-independent rules, Pause flow, Scripture and daily rhythm for Abide.
+version: 0.2.0
+publish_to: none
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  crypto: ^3.0.3
+
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^4.0.0

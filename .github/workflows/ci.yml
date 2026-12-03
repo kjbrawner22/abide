@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Core (pure Dart)
+        working-directory: packages/abide_core
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
+      - name: App (Flutter)
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+
+      # The build also generates the (git-ignored) Gradle wrapper used next.
+      - name: Android debug build
+        working-directory: app
+        run: flutter build apk --debug
+
+      - name: Android rule evaluator (shared vectors)
+        working-directory: app/android
+        run: ./gradlew :app:testDebugUnitTest
+
+      # No internet permission, no automatic backups, no network or tracking
+      # code: checked against the APK people actually install.
+      - name: Privacy check (release APK)
+        run: |
+          (cd app && flutter build apk --release)
+          python3 -I tool/privacy_check.py app/build/app/outputs/flutter-apk/app-release.apk

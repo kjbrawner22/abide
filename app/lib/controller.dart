@@ -1,0 +1,304 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:abide_core/abide_core.dart';
+import 'package:clock/clock.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'platform/abide_platform.dart';
+
+/// Persists [AbideState] on-device.
+abstract class StateStore {
+  Future<AbideState?> load();
+  Future<void> save(AbideState state);
+}
+
+class PrefsStateStore implements StateStore {
+  static const _key = 'abide.state.v1';
+
+  @override
+  Future<AbideState?> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_key);
+    if (raw == null) return null;
+    try {
+      return AbideState.fromJson(jsonDecode(raw) as Map<String, Object?>);
+    } catch (e) {
+      // A corrupt store must never brick the phone's home screen. Keep a copy
+      // for recovery and start fresh.
+      await prefs.setString('$_key.corrupt', raw);
+      debugPrint('Abide: could not read saved state: $e');
+      return null;
+    }
+  }
+
+  @override
+  Future<void> save(AbideState state) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, jsonEncode(state.toJson()));
+  }
+}
+
+class MemoryStateStore implements StateStore {
+  MemoryStateStore([this.saved]);
+  AbideState? saved;
+  @override
+  Future<AbideState?> load() async => saved;
+  @override
+  Future<void> save(AbideState state) async => saved = state;
+}
+
+typedef BibleLoader = Future<Bible> Function(String translationId);
+
+Future<Bible> loadBundledBible(String id) async {
+  final raw = await rootBundle.loadString('assets/bible/$id.json');
+  return compute(_decodeBible, raw);
+}
+
+Bible _decodeBible(String raw) => Bible.fromJson(jsonDecode(raw) as Map<String, Object?>);
+
+const translations = {'web': 'World English Bible', 'kjv': 'King James Version'};
+
+/// App-wide state holder. Screens read [state] and call [update]; every
+/// update is saved and pushed to the native enforcement layer.
+class AppController extends ChangeNotifier {
+  AppController({
+    required this.platform,
+    StateStore? store,
+    BibleLoader? bibleLoader,
+    this.pinHasher = const PinHasher(),
+    DateTime Function()? now,
+  })  : _now = now, // ignore: prefer_initializing_formals
+        store = store ?? PrefsStateStore(),
+        _loadBible = bibleLoader ?? loadBundledBible;
+
+  final AbidePlatform platform;
+  final StateStore store;
+  final BibleLoader _loadBible;
+  final PinHasher pinHasher;
+
+  static const engine = RuleEngine();
+  static const rhythm = DailyRhythm();
+  static const rotation = PeopleRotation();
+
+  AbideState _state = AbideState.initial();
+  AbideState get state => _state;
+
+  bool _loaded = false;
+  bool get loaded => _loaded;
+
+  Bible? _bible;
+  Bible? get bible => _bible;
+
+  List<InstalledApp> _apps = const [];
+  List<InstalledApp> get apps => _apps;
+
+  Map<Essential, String> _essentials = const {};
+  Map<Essential, String> get essentials => _essentials;
+
+  BlockingStatus _status = const BlockingStatus(supported: false, authorized: false);
+  BlockingStatus get blockingStatus => _status;
+
+  final DateTime Function()? _now;
+
+  /// Injected in tests; otherwise the `clock` package (real time).
+  DateTime now() => _now?.call() ?? clock.now();
+
+  Future<void> load() async {
+    _state = await store.load() ?? AbideState.initial();
+    _bible = await _loadBible(_state.translationId);
+    _loaded = true;
+    notifyListeners();
+    await refreshPlatform();
+    await _sync();
+  }
+
+  Future<void> refreshPlatform() async {
+    try {
+      _status = await platform.status();
+      _apps = await platform.installedApps();
+      _essentials = await platform.essentialApps();
+    } catch (e) {
+      debugPrint('Abide: platform refresh failed: $e');
+    }
+    notifyListeners();
+  }
+
+  Future<void> update(AbideState Function(AbideState s) change) async {
+    final before = _state.translationId;
+    _state = change(_state);
+    notifyListeners();
+    await store.save(_state);
+    if (_state.translationId != before) {
+      _bible = await _loadBible(_state.translationId);
+      notifyListeners();
+    }
+    await _sync();
+  }
+
+  Future<void> _sync() async {
+    final ref = ambientReference();
+    try {
+      await platform.sync(
+        state: _state,
+        ambientReference: ref.label,
+        ambientText: passageText(ref),
+        timeline: widgetTimeline(),
+      );
+    } catch (e) {
+      debugPrint('Abide: sync failed: $e');
+    }
+  }
+
+  // ---- Derived values ------------------------------------------------------
+
+  /// The next 24 hours of ambient passages, one entry per change, sampled on
+  /// the quarter hour (offices and windows start on minute boundaries the
+  /// person chose; 15 minutes is close enough for a widget).
+  List<WidgetEntry> widgetTimeline() {
+    final start = now();
+    final out = <WidgetEntry>[];
+    String? last;
+    for (var i = 0; i <= 24 * 4; i++) {
+      final t = i == 0
+          ? start
+          : DateTime(start.year, start.month, start.day, start.hour, (start.minute ~/ 15) * 15)
+              .add(Duration(minutes: 15 * i));
+      final window = engine.primaryWindow(_state.policy, t);
+      final ref = rhythm.ambientPassage(t, window: window);
+      if (ref.label == last) continue;
+      last = ref.label;
+      out.add(WidgetEntry(at: t, reference: ref.label, text: passageText(ref)));
+    }
+    return out;
+  }
+
+  QuietWindow? primaryWindow() => engine.primaryWindow(_state.policy, now());
+
+  /// When [w] stops being in force: its schedule or a hand-started session.
+  DateTime? activeUntil(QuietWindow w) => engine.activeUntil(_state.policy, w, now());
+
+  bool isActive(QuietWindow w) => engine.activeWindows(_state.policy, now()).any((x) => x.id == w.id);
+
+  // ---- Notifications ---------------------------------------------------------
+
+  /// Whether held notifications can work on this phone right now.
+  bool get canHoldNotifications =>
+      platform.kind == PlatformKind.android && _status.notificationAccess;
+
+  /// The window holding notifications now (strictest of those in force).
+  QuietWindow? holdingWindow() {
+    final holding = engine.holdingWindows(_state.policy, now());
+    if (holding.isEmpty) return null;
+    holding.sort((a, b) => b.tier.index.compareTo(a.tier.index));
+    return holding.first;
+  }
+
+  int peeksLeft(QuietWindow w) {
+    final key = engine.occurrenceKey(_state.policy, w, now());
+    if (key == null) return 0;
+    return (w.peeks - _state.peeksUsedFor(key)).clamp(0, QuietWindow.maxPeeks);
+  }
+
+  Future<void> usePeek(QuietWindow w) async {
+    final key = engine.occurrenceKey(_state.policy, w, now());
+    if (key != null) await update((s) => s.usePeek(key));
+  }
+
+  /// The work window (there is one per install; see AbideState migration).
+  QuietWindow? get workWindow {
+    for (final w in _state.windows) {
+      if (w.kind == WindowKind.work && w.enabled) return w;
+    }
+    return null;
+  }
+
+  /// The session that is running for [w], if it was started by hand.
+  Session? sessionFor(QuietWindow w) => _state.policy.sessionAt(w.id, now());
+
+  /// Starts work and remembers [length] for next time.
+  Future<void> beginWork(QuietWindow w, WorkLength length, String intention) {
+    final start = now();
+    return update((s) => s
+        .startSession(Session(
+            windowId: w.id,
+            startedAt: start,
+            endsAt: length.endFrom(start),
+            intention: intention.trim()))
+        .copyWith(lastWorkLength: length));
+  }
+
+  /// What "Begin work" preselects: last time's choice, else the window's
+  /// usual end time.
+  WorkLength defaultWorkLength(QuietWindow w) =>
+      _state.lastWorkLength ?? WorkLength.until(w.endMinute);
+
+  Future<void> endWork(QuietWindow w) => update((s) => s.endSession(w.id));
+
+  Reference ambientReference() => rhythm.ambientPassage(now(), window: primaryWindow());
+
+  /// Passage text for display. Verses that start mid-sentence ("when I
+  /// remember you…") get a capital so they read as a quotation.
+  String passageText(Reference ref) {
+    final t = _bible?.text(ref) ?? '';
+    if (t.isEmpty) return t;
+    return t[0].toUpperCase() + t.substring(1);
+  }
+
+  Decision decide(AppRef app) =>
+      engine.decide(app: app, policy: _state.policy, now: now(), passes: _state.passes);
+
+  InstalledApp? appById(String id) {
+    for (final a in _apps) {
+      if (a.id == id) return a;
+    }
+    return null;
+  }
+
+  PinVerifier? get pinVerifier {
+    final p = _state.partner;
+    if (p == null || !p.hasPin) return null;
+    return (pin) => pinHasher.verify(pin, hash: p.pinHash!, salt: p.pinSalt!);
+  }
+
+  bool get canUseFriendTier => _state.partner?.hasPin ?? false;
+
+  /// Editing a with-a-friend window (loosening it) requires the partner's PIN,
+  /// otherwise the tier would be one tap from meaningless.
+  bool needsPinToEdit(QuietWindow w) => w.tier == PauseTier.withFriend && canUseFriendTier;
+
+  Future<void> setPartnerPin(String pin) async {
+    final salt = PinHasher.newSalt();
+    final hash = pinHasher.hash(pin, salt);
+    await update((s) => s.copyWith(partner: s.partner!.withPin(hash, salt)));
+  }
+
+  // ---- Pause outcomes ------------------------------------------------------
+
+  Future<void> recordPause(PauseRecord record, {AppPass? pass}) async {
+    await update((s) {
+      var next = s.logPause(record);
+      if (pass != null) next = next.addPass(pass, now());
+      return next;
+    });
+  }
+
+  String newId() => '${now().microsecondsSinceEpoch.toRadixString(36)}'
+      '${identityHashCode(Object()).toRadixString(36)}';
+}
+
+/// Makes the controller available to every screen.
+class AppScope extends InheritedNotifier<AppController> {
+  const AppScope({super.key, required AppController controller, required super.child})
+      : super(notifier: controller);
+
+  static AppController of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+
+  /// For callbacks: no rebuild dependency.
+  static AppController read(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="accessibility_label">Abide</string>
+    <string name="accessibility_summary">Shows a short pause when you open an app during a quiet window you set.</string>
+    <string name="accessibility_description">Abide uses this to notice which app comes to the front, so it can show a short pause when you open an app during a quiet window you chose (such as Night Watch or Sabbath). Abide only reads the name of the app in front. It never reads what is on your screen, what you type, or anything inside other apps, and nothing leaves your phone.</string>
+    <string name="listener_label">Abide (hold notifications)</string>
+</resources>
