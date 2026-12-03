@@ -23,12 +23,61 @@ import org.json.JSONObject
 class MainActivity : FlutterActivity() {
 
     private var channel: MethodChannel? = null
+
+    /** Slow PackageManager / notification work runs here, never on the main
+     *  thread (a blocked main thread is what makes Android say "Abide isn't
+     *  responding", even while Flutter keeps drawing). */
+    private val background = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+
+    private val packagesChanged = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context, intent: Intent) = AppCatalog.invalidate()
+    }
+
+    /** Run [work] in the background and answer Dart on the main thread. */
+    private fun offMain(result: MethodChannel.Result, work: () -> Any?) {
+        background.execute {
+            val outcome = try {
+                Result.success(work())
+            } catch (e: Exception) {
+                Result.failure(e)
+            }
+            mainHandler.post {
+                outcome.fold(
+                    onSuccess = { result.success(it) },
+                    onFailure = { result.error("abide", it.message, null) },
+                )
+            }
+        }
+    }
     private var pendingPause: Map<String, Any?>? = null
     private var pendingContact: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingPause = pauseFrom(intent)
+        val filter = android.content.IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addDataScheme("package")
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(packagesChanged, filter, android.content.Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(packagesChanged, filter)
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(packagesChanged)
+        } catch (e: IllegalArgumentException) {
+            // not registered
+        }
+        background.shutdown()
+        super.onDestroy()
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -93,8 +142,8 @@ class MainActivity : FlutterActivity() {
                     startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
                     result.success(null)
                 }
-                "privacyCheck" -> result.success(privacyCheck())
-                "heldNotifications" -> result.success(AbideNotificationListener.held())
+                "privacyCheck" -> offMain(result) { privacyCheck() }
+                "heldNotifications" -> offMain(result) { AbideNotificationListener.held() }
                 "openNotification" -> result.success(AbideNotificationListener.open(call.argument<String>("key")!!))
                 "requestBlocking" -> {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
@@ -104,12 +153,12 @@ class MainActivity : FlutterActivity() {
                     openLauncherChooser()
                     result.success(null)
                 }
-                "installedApps" -> result.success(
+                "installedApps" -> offMain(result) {
                     AppCatalog(this).entries().map {
                         mapOf("id" to it.id, "label" to it.label, "category" to it.category.name, "emergency" to it.isEmergency)
                     }
-                )
-                "essentialApps" -> result.success(AppCatalog(this).essentials())
+                }
+                "essentialApps" -> offMain(result) { AppCatalog(this).essentials() }
                 "launchApp" -> {
                     val id = call.argument<String>("id")!!
                     val launch = packageManager.getLaunchIntentForPackage(id)

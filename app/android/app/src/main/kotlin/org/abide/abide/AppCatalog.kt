@@ -70,10 +70,26 @@ class AppCatalog(private val context: Context) {
         "com.ebay.mobile" to Category.shopping,
     )
 
+    // Looked up once per catalog, not once per app (each is several
+    // PackageManager calls).
+    private val emergencySet by lazy { emergencyPackages() }
+    private val essentialSet by lazy { essentialPackages() }
+    private val browserSet by lazy { handlers(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))) }
+
+    /**
+     * All launchable apps. Slow on phones with many apps (each label is read
+     * from its APK), so call it off the main thread; the result is cached
+     * until an app is installed, removed or updated ([invalidate]).
+     */
     fun entries(): List<Entry> {
-        val emergency = emergencyPackages()
-        val essential = essentialPackages()
-        val browsers = handlers(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com")))
+        cachedEntries?.let { return it }
+        return buildEntries().also { cachedEntries = it }
+    }
+
+    private fun buildEntries(): List<Entry> {
+        val emergency = emergencySet
+        val essential = essentialSet
+        val browsers = browserSet
         val launchIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         @Suppress("DEPRECATION")
         val activities = pm.queryIntentActivities(launchIntent, 0)
@@ -85,8 +101,7 @@ class AppCatalog(private val context: Context) {
     }
 
     fun entry(pkg: String): Entry? =
-        entryFor(pkg, emergencyPackages(), essentialPackages(),
-            handlers(Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"))))
+        cachedEntries?.firstOrNull { it.id == pkg } ?: entryFor(pkg, emergencySet, essentialSet, browserSet)
 
     private fun entryFor(pkg: String, emergency: Set<String>, essential: Set<String>, browsers: Set<String>): Entry? {
         val info = try {
@@ -154,6 +169,16 @@ class AppCatalog(private val context: Context) {
         preferred(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=church")))?.let { map["maps"] = it }
         preferred(Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA))?.let { map["camera"] = it }
         return map.filterValues { pm.getLaunchIntentForPackage(it) != null }
+    }
+
+    companion object {
+        @Volatile
+        private var cachedEntries: List<Entry>? = null
+
+        /** Call when apps are installed, removed or updated. */
+        fun invalidate() {
+            cachedEntries = null
+        }
     }
 
     private fun defaultDialer(): String? =

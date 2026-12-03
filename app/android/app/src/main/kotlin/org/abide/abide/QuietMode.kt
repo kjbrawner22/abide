@@ -69,8 +69,18 @@ object QuietMode {
             (prefs(context).getString(KEY_RULE_ID, null) != null || prefs(context).getBoolean(KEY_LEGACY_ON, false))
     }
 
+    /** Last state Abide set, so the 30-second check only calls into the
+     *  system when something changes. Reset when the process restarts. */
+    @Volatile
+    private var lastSet: Boolean? = null
+
     private fun set(context: Context, on: Boolean) {
-        if (!hasAccess(context)) return
+        if (!hasAccess(context)) {
+            lastSet = null
+            return
+        }
+        if (lastSet == on) return
+        lastSet = on
         ensureRelayChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val id = ruleId(context) ?: return
