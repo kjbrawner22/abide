@@ -140,4 +140,44 @@ void main() {
     expect(w.peeks, 1);
     expect(w.holdNotifications, isTrue);
   });
+
+  Future<void> openPeek(WidgetTester tester) async {
+    await tester.tap(find.text('Notifications held until 7:00 AM · 3 peeks left'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Peek'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('swiping a held notification clears it for good', (tester) async {
+    final p = android();
+    await pumpAbide(tester, at: mondayNight, platform: p);
+    await openPeek(tester);
+    await tester.drag(find.text('jordan.m'), const Offset(-600, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('jordan.m'), findsNothing);
+    expect(p.cleared, ['k1']);
+    expect(find.text('REDDIT'), findsOneWidget, reason: 'the rest stay held');
+  });
+
+  testWidgets('Clear all asks first, then clears everything held', (tester) async {
+    final p = android();
+    await pumpAbide(tester, at: mondayNight, platform: p);
+    await openPeek(tester);
+    final count = p.held.length;
+    await tester.scrollUntilVisible(find.text('Clear all'), 200);
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    expect(find.text('Clear all $count?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(p.cleared, isEmpty);
+
+    await tester.tap(find.text('Clear all'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'Clear all').last);
+    await tester.pumpAndSettle();
+    expect(p.cleared, hasLength(count));
+    expect(find.text('Nothing is being held right now.'), findsOneWidget);
+    expect(find.text('Clear all'), findsNothing);
+  });
 }

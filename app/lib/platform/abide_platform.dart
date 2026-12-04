@@ -258,6 +258,10 @@ abstract class AbidePlatform {
   /// Android: notifications Abide is holding right now.
   Future<List<HeldNotification>> heldNotifications();
 
+  /// Android: clear held notifications for good, so they don't come back
+  /// when the hold ends. Returns how many were cleared.
+  Future<int> clearHeldNotifications(List<String> keys);
+
   /// Android: open what a held notification points to.
   Future<bool> openNotification(String key);
 

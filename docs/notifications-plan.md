@@ -53,6 +53,12 @@ Night Watch, Sabbath, Work).
    "Use 1 of 3 peeks?" → a plain list of everything held, read live from
    `getSnoozedNotifications()`. Opening one goes through the Pause if its
    app is paused. The list closes when you leave it; nothing is released early.
+   **Clearing:** swipe one away (or "Clear all", after a confirm) and it won't
+   come back when the hold ends. Android keeps a snoozed notification even
+   when a listener cancels it, so Abide re-snoozes it for a second (quiet mode
+   still on) and cancels it as it arrives. A notification that returns within
+   a minute of clearing, or whose `when` is no later than the clear, is taken
+   away; a newer one under the same key still comes through.
 
 Both permissions are sideload-restricted on Android 13+ (same "Allow
 restricted settings" step as accessibility), and both are optional: without

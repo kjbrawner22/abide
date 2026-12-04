@@ -188,6 +188,8 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "heldNotifications" -> offMain(result) { AbideNotificationListener.held() }
+                "clearHeldNotifications" -> result.success(
+                    AbideNotificationListener.clearHeld(call.argument<List<String>>("keys") ?: emptyList()))
                 "openNotification" -> result.success(AbideNotificationListener.open(call.argument<String>("key")!!))
                 "requestBlocking" -> {
                     startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))

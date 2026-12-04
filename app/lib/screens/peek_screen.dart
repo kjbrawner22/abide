@@ -33,7 +33,8 @@ Future<void> startPeek(BuildContext context, QuietWindow window) async {
 
 /// Everything held right now, grouped by app. Read live from the phone;
 /// nothing here is stored. Opening one goes through the Pause if its app is
-/// paused.
+/// paused. Swiping one away (or Clear all) clears it for good: it won't come
+/// back when the hold ends.
 class PeekScreen extends StatefulWidget {
   const PeekScreen({super.key, required this.window});
   final QuietWindow window;
@@ -43,7 +44,32 @@ class PeekScreen extends StatefulWidget {
 }
 
 class _PeekScreenState extends State<PeekScreen> {
-  late final Future<List<HeldNotification>> _held = AppScope.read(context).platform.heldNotifications();
+  List<HeldNotification>? _held;
+
+  @override
+  void initState() {
+    super.initState();
+    AppScope.read(context).platform.heldNotifications().then((list) {
+      if (mounted) setState(() => _held = list);
+    });
+  }
+
+  Future<void> _clear(List<HeldNotification> items) async {
+    final keys = {for (final n in items) n.key};
+    setState(() => _held = _held!.where((n) => !keys.contains(n.key)).toList());
+    await AppScope.read(context).platform.clearHeldNotifications(keys.toList());
+  }
+
+  Future<void> _clearAll() async {
+    final held = _held!;
+    final ok = await confirm(
+      context,
+      title: 'Clear ${held.length == 1 ? 'this notification' : 'all ${held.length}'}?',
+      message: 'They won\'t come back when the hold ends. This can\'t be undone.',
+      action: 'Clear all',
+    );
+    if (ok && mounted) await _clear(held);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -51,60 +77,75 @@ class _PeekScreenState extends State<PeekScreen> {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final until = app.activeUntil(widget.window);
+    final held = _held;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Held notifications')),
-      body: FutureBuilder<List<HeldNotification>>(
-        future: _held,
-        builder: (context, snap) {
-          if (!snap.hasData) return const SizedBox.shrink();
-          final held = snap.data!;
-          final byApp = <String, List<HeldNotification>>{};
-          for (final n in held) {
-            byApp.putIfAbsent(n.label, () => []).add(n);
-          }
-          return ListView(
-            padding: const EdgeInsets.only(bottom: 32),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text(
-                  held.isEmpty
-                      ? 'Nothing is being held right now.'
-                      : 'These stay held${until == null ? '' : ' until ${formatTime(context, until)}'}. '
-                          'Opening one goes through the Pause.',
-                  style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+      body: held == null
+          ? const SizedBox.shrink()
+          : ListView(
+              padding: const EdgeInsets.only(bottom: 32),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                  child: Text(
+                    held.isEmpty
+                        ? 'Nothing is being held right now.'
+                        : 'These stay held${until == null ? '' : ' until ${formatTime(context, until)}'}. '
+                            'Opening one goes through the Pause. Swipe one away to clear it '
+                            'so it doesn\'t come back.',
+                    style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+                  ),
                 ),
-              ),
-              for (final entry in byApp.entries) ...[
-                SectionLabel(entry.key),
-                for (final n in entry.value)
-                  TextRow(
-                    n.title.isEmpty ? n.label : n.title,
-                    subtitle: n.text.isEmpty ? null : n.text,
-                    trailing: formatTime(context, n.postTime),
-                    onTap: () => openApp(
-                      context,
-                      PauseRequest(
-                        appId: n.appId,
-                        label: n.label,
-                        category: n.category,
-                        notificationKey: n.key,
+                for (final entry in _byApp(held).entries) ...[
+                  SectionLabel(entry.key),
+                  for (final n in entry.value)
+                    Dismissible(
+                      key: ValueKey(n.key),
+                      onDismissed: (_) => _clear([n]),
+                      background: Container(color: scheme.surfaceContainerHighest),
+                      child: TextRow(
+                        n.title.isEmpty ? n.label : n.title,
+                        subtitle: n.text.isEmpty ? null : n.text,
+                        trailing: formatTime(context, n.postTime),
+                        onTap: () => openApp(
+                          context,
+                          PauseRequest(
+                            appId: n.appId,
+                            label: n.label,
+                            category: n.category,
+                            notificationKey: n.key,
+                          ),
+                        ),
                       ),
                     ),
+                ],
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      FilledButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('Close'),
+                      ),
+                      if (held.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        TextButton(onPressed: _clearAll, child: const Text('Clear all')),
+                      ],
+                    ],
                   ),
-              ],
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
-                child: FilledButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Close'),
                 ),
-              ),
-            ],
-          );
-        },
-      ),
+              ],
+            ),
     );
+  }
+
+  static Map<String, List<HeldNotification>> _byApp(List<HeldNotification> held) {
+    final byApp = <String, List<HeldNotification>>{};
+    for (final n in held) {
+      byApp.putIfAbsent(n.label, () => []).add(n);
+    }
+    return byApp;
   }
 }

@@ -96,6 +96,20 @@ class AbideNotificationListener : NotificationListenerService() {
 
     private fun handle(sbn: StatusBarNotification, rankingMap: RankingMap) {
         if (exempt(sbn)) return
+        // Cleared from a peek: it comes back once (see clear()) and is taken
+        // away here. A newer notification under the same key still comes:
+        // Android gives a returning one a new postTime, but its `when` stays.
+        val clearedAt = cleared(this)[sbn.key]
+        if (clearedAt != null) {
+            cleared(this).remove(sbn.key)
+            saveHeld()
+            val sameOne = System.currentTimeMillis() - clearedAt < CLEARED_RETURN_MS ||
+                sbn.notification.`when` in 1..clearedAt
+            if (sameOne) {
+                cancelNotification(sbn.key)
+                return
+            }
+        }
         val returning = held(this).remove(sbn.key) != null
         if (returning) saveHeld()
 
@@ -180,12 +194,41 @@ class AbideNotificationListener : NotificationListenerService() {
         getSystemService(NotificationManager::class.java).notify(sbn.key.hashCode(), relay)
     }
 
+    /** Clear held notifications for good: they don't come back when the hold ends. */
+    private fun clear(keys: Collection<String>): Int {
+        val map = held(this)
+        val now = System.currentTimeMillis()
+        var n = 0
+        for (key in keys) {
+            if (map.remove(key) == null) continue
+            cleared(this)[key] = now
+            // Android keeps a snoozed notification even when it's cancelled,
+            // so bring it back in a second (quiet mode still on) and cancel it
+            // as it arrives — see handle().
+            snoozeNotification(key, RELEASE_MS)
+            cancelNotification(key)
+            n++
+        }
+        saveHeld()
+        if (n > 0) {
+            QuietMode.setLastReturn(this, maxOf(map.values.maxOrNull() ?: 0L, now + RELEASE_MS))
+        }
+        return n
+    }
+
     /** Persist what's held, and tell quiet mode when the last one is due back. */
     private fun saveHeld() {
         val json = JSONObject()
         for ((k, v) in held(this)) json.put(k, v)
+        val now = System.currentTimeMillis()
+        cleared(this).values.removeAll { it < now - CLEARED_KEEP_MS }
+        val clearedJson = JSONObject()
+        for ((k, v) in cleared(this)) clearedJson.put(k, v)
         QuietMode.setLastReturn(this, held(this).values.maxOrNull() ?: 0L)
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HELD, json.toString()).apply()
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_HELD, json.toString())
+            .putString(KEY_CLEARED, clearedJson.toString())
+            .apply()
     }
 
     companion object {
@@ -196,19 +239,29 @@ class AbideNotificationListener : NotificationListenerService() {
         private const val RELAY_TIMEOUT_MS = 10_000L
         private const val PREFS = "abide_held"
         private const val KEY_HELD = "heldDueBack"
+        private const val KEY_CLEARED = "clearedAt"
+        private const val CLEARED_KEEP_MS = 24 * 60 * 60_000L
+        private const val CLEARED_RETURN_MS = 60_000L
 
         @Volatile
         var instance: AbideNotificationListener? = null
             private set
 
         private var heldMap: MutableMap<String, Long>? = null
+        private var clearedMap: MutableMap<String, Long>? = null
 
         /** Keys Abide snoozed → when each is due back. Returning ones must not alert again. */
-        private fun held(context: Context): MutableMap<String, Long> {
-            heldMap?.let { return it }
+        private fun held(context: Context): MutableMap<String, Long> =
+            heldMap ?: loadMap(context, KEY_HELD).also { heldMap = it }
+
+        /** Keys cleared from a peek → when. Kept a day, in case Android re-posts one. */
+        private fun cleared(context: Context): MutableMap<String, Long> =
+            clearedMap ?: loadMap(context, KEY_CLEARED).also { clearedMap = it }
+
+        private fun loadMap(context: Context, key: String): MutableMap<String, Long> {
             val map = mutableMapOf<String, Long>()
             try {
-                val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HELD, null)
+                val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)
                 if (raw != null) {
                     val o = JSONObject(raw)
                     o.keys().forEach { map[it] = o.getLong(it) }
@@ -216,8 +269,13 @@ class AbideNotificationListener : NotificationListenerService() {
             } catch (e: Exception) {
                 // start empty
             }
-            heldMap = map
             return map
+        }
+
+        /** Clear held notifications so they don't come back. Returns how many. */
+        fun clearHeld(keys: List<String>): Int {
+            val l = instance ?: return 0
+            return l.clear(keys)
         }
 
         /** Re-check held notifications now (called when rules or focus change). */

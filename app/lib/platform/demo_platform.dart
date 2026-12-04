@@ -165,6 +165,16 @@ class DemoPlatform implements AbidePlatform {
   @override
   Future<List<HeldNotification>> heldNotifications() async => held;
 
+  final cleared = <String>[];
+
+  @override
+  Future<int> clearHeldNotifications(List<String> keys) async {
+    final before = held.length;
+    held = held.where((n) => !keys.contains(n.key)).toList();
+    cleared.addAll(keys);
+    return before - held.length;
+  }
+
   @override
   Future<bool> openNotification(String key) async {
     opened.add(key);

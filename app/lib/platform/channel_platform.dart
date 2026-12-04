@@ -185,6 +185,10 @@ class ChannelPlatform implements AbidePlatform {
   }
 
   @override
+  Future<int> clearHeldNotifications(List<String> keys) async =>
+      await _channel.invokeMethod<int>('clearHeldNotifications', {'keys': keys}) ?? 0;
+
+  @override
   Future<bool> openNotification(String key) async =>
       await _channel.invokeMethod<bool>('openNotification', {'key': key}) ?? false;
 
