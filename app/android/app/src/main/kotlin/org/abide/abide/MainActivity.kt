@@ -143,6 +143,13 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "privacyCheck" -> offMain(result) { privacyCheck() }
+                "setFocus" -> {
+                    // untilMs: when the focus lapses unless renewed (0 = off).
+                    PolicyStore(this).setFocusUntil(call.argument<Number>("untilMs")?.toLong() ?: 0L)
+                    QuietMode.apply(this)
+                    AbideNotificationListener.requestReconcile() // leaving a prayer screen releases at once
+                    result.success(null)
+                }
                 "heldNotifications" -> offMain(result) { AbideNotificationListener.held() }
                 "openNotification" -> result.success(AbideNotificationListener.open(call.argument<String>("key")!!))
                 "requestBlocking" -> {
@@ -171,6 +178,7 @@ class MainActivity : FlutterActivity() {
                 "sync" -> {
                     PolicyStore(this).save(toNativeSync(call.argument<String>("json")!!))
                     QuietMode.apply(this) // a session just started or ended
+                    AbideNotificationListener.requestReconcile() // ended early? bring held ones back
                     result.success(null)
                 }
                 "pickContact" -> pickContact(result)

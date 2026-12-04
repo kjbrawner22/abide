@@ -100,9 +100,11 @@ class PolicyEvaluatorTest {
                 }
             } ?: emptyList()
             val sender = c.optJSONObject("sender")
+            val focus = if (c.has("focusUntil")) PolicyEvaluator.parseLocalIso(c.getString("focusUntil")) else null
             val v = PolicyEvaluator.notificationDecision(
                 app, policy, localNow(c.getString("now")), passes, people,
                 sender?.optString("name") ?: "", sender?.optString("phone") ?: "",
+                focusUntilMs = focus,
             )
             val e = c.getJSONObject("expect")
             val name = c.getString("name")

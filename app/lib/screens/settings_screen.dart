@@ -41,6 +41,15 @@ class SettingsScreen extends StatelessWidget {
           if (kind == PlatformKind.android || kind == PlatformKind.other)
             TextRow('Apps', subtitle: 'Categories and exceptions',
                 onTap: () => _push(context, const ManageAppsScreen())),
+          if (kind == PlatformKind.android)
+            SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 20),
+              title: const Text('Quiet while praying and reading'),
+              subtitle: const Text(
+                  'Prayer, Scripture and the journal hold notifications while open. Calls, alarms and your People still reach you.'),
+              value: s.quietWhileReading,
+              onChanged: (v) => app.update((x) => x.copyWith(quietWhileReading: v)),
+            ),
           SwitchListTile(
             contentPadding: const EdgeInsets.symmetric(horizontal: 20),
             title: const Text('Hide "Call" during Night Watch'),

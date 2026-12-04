@@ -821,6 +821,88 @@
     "decision": "hold",
     "holdUntil": "2026-12-08T07:00:00"
    }
+  },
+  {
+   "name": "focus: an ordinary app waits until focus ends",
+   "app": {
+    "id": "com.google.android.youtube",
+    "category": "video"
+   },
+   "now": "2026-12-07T12:00:00",
+   "focusUntil": "2026-12-07T12:02:00",
+   "expect": {
+    "decision": "hold",
+    "holdUntil": "2026-12-07T12:02:00"
+   }
+  },
+  {
+   "name": "focus: even the default Messages app waits",
+   "app": {
+    "id": "com.google.android.apps.messaging",
+    "category": "essential"
+   },
+   "now": "2026-12-07T12:00:00",
+   "focusUntil": "2026-12-07T12:02:00",
+   "sender": {
+    "name": "Pat"
+   },
+   "expect": {
+    "decision": "hold",
+    "holdUntil": "2026-12-07T12:02:00"
+   }
+  },
+  {
+   "name": "focus: Mom still reaches you",
+   "app": {
+    "id": "com.google.android.apps.messaging",
+    "category": "essential"
+   },
+   "now": "2026-12-07T12:00:00",
+   "focusUntil": "2026-12-07T12:02:00",
+   "sender": {
+    "name": "Mom"
+   },
+   "expect": {
+    "decision": "breakThrough"
+   }
+  },
+  {
+   "name": "focus: emergency apps always",
+   "app": {
+    "id": "com.android.dialer",
+    "category": "essential",
+    "emergency": true
+   },
+   "now": "2026-12-07T12:00:00",
+   "focusUntil": "2026-12-07T12:02:00",
+   "expect": {
+    "decision": "deliver"
+   }
+  },
+  {
+   "name": "focus inside Night Watch: held until the window ends",
+   "app": {
+    "id": "com.instagram.android",
+    "category": "social"
+   },
+   "now": "2026-12-07T22:00:00",
+   "focusUntil": "2026-12-07T22:02:00",
+   "expect": {
+    "decision": "hold",
+    "holdUntil": "2026-12-08T07:00:00"
+   }
+  },
+  {
+   "name": "focus over: back to normal",
+   "app": {
+    "id": "com.google.android.youtube",
+    "category": "video"
+   },
+   "now": "2026-12-07T12:02:00",
+   "focusUntil": "2026-12-07T12:02:00",
+   "expect": {
+    "decision": "deliver"
+   }
   }
  ]
 }

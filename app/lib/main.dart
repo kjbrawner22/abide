@@ -34,7 +34,7 @@ class AbideApp extends StatefulWidget {
   State<AbideApp> createState() => _AbideAppState();
 }
 
-class _AbideAppState extends State<AbideApp> {
+class _AbideAppState extends State<AbideApp> with WidgetsBindingObserver {
   final _navigator = GlobalKey<NavigatorState>();
   StreamSubscription<PauseRequest>? _sub;
   StreamSubscription<void>? _homeSub;
@@ -43,6 +43,7 @@ class _AbideAppState extends State<AbideApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sub = widget.controller.platform.pauseRequests.listen(_showPause);
     _homeSub = widget.controller.platform.homePresses.listen((_) {
       // Leaving a Pause this way counts as closing it (PauseScreen's PopScope
@@ -69,8 +70,15 @@ class _AbideAppState extends State<AbideApp> {
     openApp(ctx, r);
   }
 
+  /// Prayer/reading focus only applies while Abide is in front.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    widget.controller.setForeground(state == AppLifecycleState.resumed);
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _homeSub?.cancel();
     widget.controller.removeListener(_onLoaded);

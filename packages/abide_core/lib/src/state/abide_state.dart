@@ -25,6 +25,7 @@ class AbideState {
     this.onboarded = false,
     this.lastWorkLength,
     this.peeksUsed = const {},
+    this.quietWhileReading = true,
   });
 
   factory AbideState.initial() => AbideState(policy: Policy(windows: defaultWindows()));
@@ -47,6 +48,9 @@ class AbideState {
 
   /// The length chosen at the last "Begin work"; preselected next time.
   final WorkLength? lastWorkLength;
+
+  /// Hold notifications while praying, reading Scripture or journaling.
+  final bool quietWhileReading;
 
   /// Peeks used, by window occurrence (see RuleEngine.occurrenceKey).
   final Map<String, int> peeksUsed;
@@ -82,6 +86,7 @@ class AbideState {
     bool? onboarded,
     WorkLength? lastWorkLength,
     Map<String, int>? peeksUsed,
+    bool? quietWhileReading,
   }) =>
       AbideState(
         policy: policy ?? this.policy,
@@ -98,6 +103,7 @@ class AbideState {
         onboarded: onboarded ?? this.onboarded,
         lastWorkLength: lastWorkLength ?? this.lastWorkLength,
         peeksUsed: peeksUsed ?? this.peeksUsed,
+        quietWhileReading: quietWhileReading ?? this.quietWhileReading,
       );
 
   // ---- Convenience updates -------------------------------------------------
@@ -200,6 +206,7 @@ class AbideState {
         'onboarded': onboarded,
         'lastWorkLength': lastWorkLength?.toJson(),
         'peeksUsed': peeksUsed,
+        'quietWhileReading': quietWhileReading,
       };
 
   factory AbideState.fromJson(Map<String, Object?> j) {
@@ -228,6 +235,7 @@ class AbideState {
       journal: [for (final e in list('journal')) JournalEntry.fromJson(e)],
       onboarded: j['onboarded'] as bool? ?? false,
       lastWorkLength: WorkLength.fromJson(j['lastWorkLength']),
+      quietWhileReading: j['quietWhileReading'] as bool? ?? true,
       peeksUsed: {
         for (final e in ((j['peeksUsed'] as Map?) ?? const {}).entries)
           if (e.value is int) e.key as String: e.value as int

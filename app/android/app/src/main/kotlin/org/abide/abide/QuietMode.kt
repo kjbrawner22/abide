@@ -53,14 +53,15 @@ object QuietMode {
         val lastReturn = prefs(context).getLong(KEY_LAST_RETURN, 0L)
         val want = PolicyEvaluator.anyHolding(policy, PolicyEvaluator.localNowAt(now)) ||
             PolicyEvaluator.anyHolding(policy, PolicyEvaluator.localNowAt(now - SETTLE_MS)) ||
-            now < lastReturn + SETTLE_MS // held notifications still on their way back
+            now < lastReturn + SETTLE_MS || // held notifications still on their way back
+            now < store.focusUntilMs() // praying or reading in Abide
         set(context, want)
     }
 
-    /** A held notification will come back at [atMs]; stay quiet until then. */
-    fun noteReturnAt(context: Context, atMs: Long) {
-        val p = prefs(context)
-        if (atMs > p.getLong(KEY_LAST_RETURN, 0L)) p.edit().putLong(KEY_LAST_RETURN, atMs).apply()
+    /** The last held notification is due back at [atMs] (0 = none held);
+     *  stay quiet until then, so they all return silently. */
+    fun setLastReturn(context: Context, atMs: Long) {
+        prefs(context).edit().putLong(KEY_LAST_RETURN, atMs).apply()
     }
 
     fun isOn(context: Context): Boolean {

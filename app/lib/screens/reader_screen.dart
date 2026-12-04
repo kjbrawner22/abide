@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/quiet_while_open.dart';
 
 /// Offline Bible: books → chapters → a chapter with a clear end.
 class ReaderScreen extends StatelessWidget {
@@ -12,7 +13,7 @@ class ReaderScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    return Scaffold(
+    return QuietWhileOpen(child: Scaffold(
       appBar: AppBar(title: Text(translations[app.state.translationId] ?? 'Scripture')),
       body: ListView(
         children: [
@@ -23,7 +24,7 @@ class ReaderScreen extends StatelessWidget {
           const SizedBox(height: 24),
         ],
       ),
-    );
+    ));
   }
 
   Widget _bookRow(BuildContext context, BookInfo b) => TextRow(

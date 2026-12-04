@@ -10,14 +10,21 @@ import android.os.Looper
 import android.os.Parcelable
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import org.json.JSONObject
 
 /**
- * Holds notifications from paused apps during quiet windows.
+ * Holds notifications from paused apps during quiet windows, and everything
+ * but People while praying or reading in Abide.
  *
  * - Hold: snoozed until the window (or chain of windows) ends; Android brings
- *   it back by itself. Abide keeps only its key, never its content.
+ *   it back by itself. Abide keeps only its key and when it's due back —
+ *   never its content.
  * - Deliver / break through: left alone (silent under Abide's quiet mode),
  *   plus one gentle relay alert so allowed apps and People still reach you.
+ * - Early end: when a window, work session or prayer screen ends sooner than
+ *   planned, [reconcile] re-snoozes each held notification for a second so it
+ *   comes straight back (quiet mode stays on briefly, so it returns silently).
+ *   Snoozes are also capped at 10 minutes as a backstop.
  *
  * Also keeps [QuietMode] in step with the windows every 30 seconds.
  */
@@ -31,6 +38,7 @@ class AbideNotificationListener : NotificationListenerService() {
 
     private val tick = object : Runnable {
         override fun run() {
+            reconcile() // e.g. a prayer screen's focus lapsed because Abide was closed
             QuietMode.apply(this@AbideNotificationListener)
             handler.postDelayed(this, TICK_MS)
         }
@@ -56,53 +64,101 @@ class AbideNotificationListener : NotificationListenerService() {
         }
     }
 
-    private fun handle(sbn: StatusBarNotification, rankingMap: RankingMap) {
-        if (sbn.packageName == packageName) return
+    /** Notifications Abide never holds. */
+    private fun exempt(sbn: StatusBarNotification): Boolean {
+        if (sbn.packageName == packageName) return true
         val n = sbn.notification
-        // Music, navigation, calls and downloads: never hold.
-        if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0) return
-        if (n.category == Notification.CATEGORY_CALL || n.category == Notification.CATEGORY_ALARM) return
+        // Music, navigation, calls and downloads.
+        if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0) return true
+        if (n.category == Notification.CATEGORY_CALL || n.category == Notification.CATEGORY_ALARM) return true
         // Never snooze a group summary: that snoozes the whole group, including
         // messages that should break through. Android hides empty summaries.
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+        return n.flags and Notification.FLAG_GROUP_SUMMARY != 0
+    }
 
-        val returning = releasedKeys(this).remove(sbn.key)
-        if (returning) saveReleased()
-
-        val entry = entries.getOrPut(sbn.packageName) { catalog.entry(sbn.packageName) } ?: return
-        val (names, phones) = senders(n)
-        val now = PolicyStore.now()
+    /** The shared rule, plus People matching on every sender the notification names. */
+    private fun verdictFor(sbn: StatusBarNotification, now: PolicyEvaluator.LocalNow): Pair<PolicyEvaluator.NotificationVerdict, AppCatalog.Entry>? {
+        val entry = entries.getOrPut(sbn.packageName) { catalog.entry(sbn.packageName) } ?: return null
+        val (names, phones) = senders(sbn.notification)
         val people = store.people()
         val app = PolicyEvaluator.App(entry.id, entry.category, entry.isEmergency)
-        // Break through if any sender candidate matches someone on the People list.
-        var verdict = PolicyEvaluator.notificationDecision(app, store.policy(), now, store.passes(), people)
+        val focusUntil = store.focusUntilMs().takeIf { it > now.epochMs }
+        var verdict = PolicyEvaluator.notificationDecision(
+            app, store.policy(), now, store.passes(), people, focusUntilMs = focusUntil)
         if (verdict.decision == PolicyEvaluator.NotificationDecision.hold &&
             (names.any { PolicyEvaluator.matchesPerson(people, it, "") } ||
                 phones.any { PolicyEvaluator.matchesPerson(people, "", it) })
         ) {
             verdict = PolicyEvaluator.NotificationVerdict(PolicyEvaluator.NotificationDecision.breakThrough)
         }
+        return verdict to entry
+    }
 
-        when (verdict.decision) {
-            PolicyEvaluator.NotificationDecision.hold -> {
-                val until = verdict.holdUntilMs ?: return
-                // Snooze in chunks and re-check on return, so ending a window
-                // early (or editing it) releases held notifications soon.
-                val ms = (until - now.epochMs).coerceIn(1_000L, CHUNK_MS)
-                snoozeNotification(sbn.key, ms)
-                releasedKeys(this).add(sbn.key)
-                saveReleased()
-                QuietMode.noteReturnAt(this, now.epochMs + ms)
-            }
-            else -> if (!returning) relay(sbn, rankingMap, entry.label, names.lastOrNull())
+    private fun handle(sbn: StatusBarNotification, rankingMap: RankingMap) {
+        if (exempt(sbn)) return
+        val returning = held(this).remove(sbn.key) != null
+        if (returning) saveHeld()
+
+        val now = PolicyStore.now()
+        val (verdict, entry) = verdictFor(sbn, now) ?: return
+        if (verdict.decision == PolicyEvaluator.NotificationDecision.hold) {
+            hold(sbn.key, verdict.holdUntilMs ?: return, now.epochMs)
+        } else if (!returning) {
+            relay(sbn, rankingMap, entry.label, senders(sbn.notification).first.lastOrNull())
         }
+    }
+
+    /** Snooze until [untilMs], in chunks of at most 10 minutes (re-checked on return). */
+    private fun hold(key: String, untilMs: Long, nowMs: Long) {
+        val ms = (untilMs - nowMs).coerceIn(1_000L, CHUNK_MS)
+        snoozeNotification(key, ms)
+        held(this)[key] = nowMs + ms
+        saveHeld()
+    }
+
+    /**
+     * Re-check everything Abide is holding against the rules as they are now.
+     * Anything no longer held (a window or session ended early, a prayer
+     * screen closed, someone added to People) comes back within a second;
+     * anything now due back sooner is re-snoozed to the new time.
+     */
+    fun reconcile() {
+        val map = held(this)
+        if (map.isEmpty()) return
+        val snoozed = try {
+            snoozedNotifications.orEmpty().associateBy { it.key }
+        } catch (e: Exception) {
+            return
+        }
+        map.keys.retainAll(snoozed.keys) // dismissed by their app while held
+        val now = PolicyStore.now()
+        for ((key, dueBack) in map.toMap()) {
+            val sbn = snoozed[key] ?: continue
+            val verdict = try {
+                verdictFor(sbn, now)?.first
+            } catch (e: Exception) {
+                null
+            }
+            val stillHeld = verdict?.decision == PolicyEvaluator.NotificationDecision.hold
+            val until = verdict?.holdUntilMs
+            when {
+                !stillHeld -> release(key, now.epochMs)
+                until != null && until < dueBack - SLACK_MS -> hold(key, until, now.epochMs)
+            }
+        }
+        saveHeld()
+    }
+
+    /** Bring a held notification back now (re-snoozing it for a second). */
+    private fun release(key: String, nowMs: Long) {
+        snoozeNotification(key, RELEASE_MS)
+        held(this)[key] = nowMs + RELEASE_MS
     }
 
     /** One gentle alert for something Abide lets through while the phone is quiet. */
     private fun relay(sbn: StatusBarNotification, rankingMap: RankingMap, appLabel: String, sender: String?) {
         if (!QuietMode.isOn(this)) return
         val n = sbn.notification
-        if (n.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val ranking = Ranking()
         if (rankingMap.getRanking(sbn.key, ranking) && ranking.importance < NotificationManager.IMPORTANCE_DEFAULT) return
         if (n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0 && sbn.key in relayedKeys) return
@@ -124,31 +180,66 @@ class AbideNotificationListener : NotificationListenerService() {
         getSystemService(NotificationManager::class.java).notify(sbn.key.hashCode(), relay)
     }
 
+    /** Persist what's held, and tell quiet mode when the last one is due back. */
+    private fun saveHeld() {
+        val json = JSONObject()
+        for ((k, v) in held(this)) json.put(k, v)
+        QuietMode.setLastReturn(this, held(this).values.maxOrNull() ?: 0L)
+        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_HELD, json.toString()).apply()
+    }
+
     companion object {
         private const val TICK_MS = 30_000L
         private const val CHUNK_MS = 10 * 60_000L
+        private const val RELEASE_MS = 1_000L
+        private const val SLACK_MS = 5_000L
         private const val RELAY_TIMEOUT_MS = 10_000L
         private const val PREFS = "abide_held"
-        private const val KEY_RELEASED = "released"
+        private const val KEY_HELD = "heldDueBack"
 
         @Volatile
         var instance: AbideNotificationListener? = null
             private set
 
-        private var released: MutableSet<String>? = null
+        private var heldMap: MutableMap<String, Long>? = null
 
-        /** Keys Abide snoozed; when they come back they must not alert again. */
-        private fun releasedKeys(context: Context): MutableSet<String> =
-            released ?: context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getStringSet(KEY_RELEASED, emptySet())!!.toMutableSet().also { released = it }
+        /** Keys Abide snoozed → when each is due back. Returning ones must not alert again. */
+        private fun held(context: Context): MutableMap<String, Long> {
+            heldMap?.let { return it }
+            val map = mutableMapOf<String, Long>()
+            try {
+                val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_HELD, null)
+                if (raw != null) {
+                    val o = JSONObject(raw)
+                    o.keys().forEach { map[it] = o.getLong(it) }
+                }
+            } catch (e: Exception) {
+                // start empty
+            }
+            heldMap = map
+            return map
+        }
+
+        /** Re-check held notifications now (called when rules or focus change). */
+        fun requestReconcile() {
+            val l = instance ?: return
+            l.handler.post {
+                try {
+                    l.reconcile()
+                    QuietMode.apply(l)
+                } catch (e: Exception) {
+                    // the 10-minute backstop still applies
+                }
+            }
+        }
 
         /** Held notifications, read live for a peek. Nothing is stored. */
         fun held(): List<Map<String, Any?>> {
             val l = instance ?: return emptyList()
             val catalog = AppCatalog(l)
+            val keys = held(l).keys
             return l.snoozedNotifications.orEmpty()
-                .filter { it.key in releasedKeys(l) }
-                .also { if (releasedKeys(l).size > 500) releasedKeys(l).retainAll(it.map { s -> s.key }.toSet()) }
+                .filter { it.key in keys }
                 .sortedByDescending { it.postTime }
                 .map { sbn ->
                     val e = sbn.notification.extras
@@ -205,10 +296,5 @@ class AbideNotificationListener : NotificationListenerService() {
             }
             return names.distinct() to phones.distinct()
         }
-    }
-
-    private fun saveReleased() {
-        getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putStringSet(KEY_RELEASED, releasedKeys(this).toSet()).apply()
     }
 }

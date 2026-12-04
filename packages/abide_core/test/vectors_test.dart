@@ -54,6 +54,7 @@ void main() {
           passes: [for (final p in c['passes'] as List? ?? const []) AppPass.fromJson((p as Map).cast())],
           people: people,
           sender: s == null ? null : Sender(name: s['name'] as String? ?? '', phone: s['phone'] as String? ?? ''),
+          focusUntil: c['focusUntil'] == null ? null : DateTime.parse(c['focusUntil'] as String),
         );
         final e = (c['expect'] as Map).cast<String, Object?>();
         expect(v.decision.name, e['decision']);

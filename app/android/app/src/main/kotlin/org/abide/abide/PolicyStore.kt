@@ -19,6 +19,13 @@ class PolicyStore(context: Context) {
 
     fun passes(): List<PolicyEvaluator.Pass> = load()?.second ?: emptyList()
 
+    /** Until when the person is praying or reading in Abide (0 = not). */
+    fun focusUntilMs(): Long = prefs.getLong(KEY_FOCUS, 0L)
+
+    fun setFocusUntil(ms: Long) {
+        prefs.edit().putLong(KEY_FOCUS, ms).apply()
+    }
+
     /** The People list, for notifications that break through. */
     fun people(): List<PolicyEvaluator.Person> = try {
         PolicyEvaluator.parsePeople(org.json.JSONObject(prefs.getString(KEY, null) ?: "{}").optJSONArray("people"))
@@ -46,6 +53,7 @@ class PolicyStore(context: Context) {
 
     companion object {
         private const val KEY = "sync"
+        private const val KEY_FOCUS = "focusUntil"
 
         @Volatile
         private var cached: Pair<PolicyEvaluator.Policy, List<PolicyEvaluator.Pass>>? = null

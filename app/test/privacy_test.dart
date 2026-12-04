@@ -12,6 +12,8 @@ Future<void> openPrivacy(WidgetTester tester) async {
   await tester.tap(find.text('Settings'));
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(find.text('Your privacy'), 200, scrollable: find.byType(Scrollable).first);
+  await tester.ensureVisible(find.text('Your privacy'));
+  await tester.pumpAndSettle();
   await tester.tap(find.text('Your privacy'));
   await tester.pumpAndSettle();
   expect(find.byType(PrivacyScreen), findsOneWidget);

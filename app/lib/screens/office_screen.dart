@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
 import '../widgets/common.dart';
+import '../widgets/quiet_while_open.dart';
 import 'reader_screen.dart';
 
 /// Morning / midday / evening prayer: an opening line, a short passage,
@@ -62,7 +63,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
 
-    return Scaffold(
+    return QuietWhileOpen(child: Scaffold(
       appBar: AppBar(title: Text('${office.title} prayer')),
       body: SafeArea(
         child: Padding(
@@ -142,7 +143,7 @@ class _OfficeScreenState extends State<OfficeScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 
   static String _format(Duration d) =>

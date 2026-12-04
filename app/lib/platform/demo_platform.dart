@@ -112,6 +112,12 @@ class DemoPlatform implements AbidePlatform {
   @override
   Future<PrivacyCheck> privacyCheck() async => privacy;
 
+  /// Every focus call, newest last (null = ended).
+  final focusCalls = <DateTime?>[];
+
+  @override
+  Future<void> setFocus(DateTime? until) async => focusCalls.add(until);
+
   @override
   Future<void> requestNotificationAccess() async {}
 

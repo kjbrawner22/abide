@@ -13,6 +13,7 @@ deliberate "peeks" in between.
 | Held count on home | **No count.** "Notifications held until 7:00 AM · 2 peeks left." |
 | Sound | **Fully silent** via Do Not Disturb; allowed apps and People get one gentle Abide alert instead of their own. |
 | People | **Always break through**, even from paused apps (e.g. Mom on WhatsApp). |
+| Prayer & reading | **Quiet while praying and reading** (Android, on by default): while Morning/Midday/Evening prayer, Pray, Scripture or the journal is open and Abide is in front, quiet mode is on and everything is held except calls, alarms, emergency apps and People. Renewed every minute (2-minute lease, so it lapses if Abide dies); held items return within seconds of leaving, silently. |
 | Messaging apps | **A "Messaging" category** (Signal, WhatsApp, Telegram, Messenger, Slack…) that windows don't pause. During every holding window **only People notify** from them; other chats wait quietly until the window ends. Per-window opt-out: *Messaging apps: only People notify*. The default Messages app is unchanged (essential, always delivered). |
 
 ## What "allowed" means
@@ -94,9 +95,14 @@ there are no peeks on iPhone. Instead:
 - **Found while testing:** snoozing an (auto-)group *summary* snoozes the whole
   group — including messages that should break through. Summaries are never
   snoozed.
-- **Ending early:** held notifications are snoozed in ≤10-minute chunks and
-  re-checked on return, so ending a window early releases them within ~10
-  minutes, quietly.
+- **Ending early:** re-snoozing an already-snoozed notification for a second
+  brings it straight back (verified on Android 16). So whenever the rules or
+  the prayer/reading focus change — ending work early, leaving Scripture,
+  turning a window off — Abide re-checks everything it holds and releases
+  what's no longer held within seconds (measured: 2–4 s), silently. Snoozes
+  are still capped at 10 minutes and re-checked on return, as a backstop for
+  phones that ignore the re-snooze. Quiet mode stays on only until the last
+  held notification is back.
 
 ## Status
 

@@ -130,6 +130,7 @@ class AppController extends ChangeNotifier {
   Future<void> update(AbideState Function(AbideState s) change) async {
     final before = _state.translationId;
     _state = change(_state);
+    _syncFocus(); // the setting may have changed
     notifyListeners();
     await store.save(_state);
     if (_state.translationId != before) {
@@ -182,6 +183,60 @@ class AppController extends ChangeNotifier {
   DateTime? activeUntil(QuietWindow w) => engine.activeUntil(_state.policy, w, now());
 
   bool isActive(QuietWindow w) => engine.activeWindows(_state.policy, now()).any((x) => x.id == w.id);
+
+  // ---- Quiet while praying and reading ---------------------------------------
+
+  int _focusDepth = 0;
+  bool _foreground = true;
+  bool _focusSent = false;
+  Timer? _focusHeartbeat;
+
+  /// How long a focus lasts unless renewed — so it lapses by itself if Abide
+  /// is killed while a prayer screen is open.
+  static const focusLease = Duration(minutes: 2);
+
+  bool get isFocusing =>
+      _focusDepth > 0 && _foreground && _state.quietWhileReading && platform.kind == PlatformKind.android;
+
+  void enterFocus() {
+    _focusDepth++;
+    _syncFocus();
+  }
+
+  void exitFocus() {
+    _focusDepth = (_focusDepth - 1).clamp(0, 1 << 20);
+    _syncFocus();
+  }
+
+  /// Called when Abide comes to the front or goes to the background.
+  void setForeground(bool foreground) {
+    if (_foreground == foreground) return;
+    _foreground = foreground;
+    _syncFocus();
+  }
+
+  void _syncFocus() {
+    if (isFocusing) {
+      if (!_focusSent) {
+        _focusSent = true;
+        _sendFocus();
+        _focusHeartbeat = Timer.periodic(const Duration(minutes: 1), (_) => _sendFocus());
+      }
+    } else if (_focusSent) {
+      _focusSent = false;
+      _focusHeartbeat?.cancel();
+      _focusHeartbeat = null;
+      platform.setFocus(null).catchError((Object _) {});
+    }
+  }
+
+  void _sendFocus() => platform.setFocus(now().add(focusLease)).catchError((Object _) {});
+
+  @override
+  void dispose() {
+    _focusHeartbeat?.cancel();
+    super.dispose();
+  }
 
   // ---- Notifications ---------------------------------------------------------
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import '../widgets/quiet_while_open.dart';
 
 /// A quiet minute (or more). No sound, no stats — just stillness and an end.
 class PrayScreen extends StatefulWidget {
@@ -54,7 +55,7 @@ class _PrayScreenState extends State<PrayScreen> {
     final elapsed = clock.now().difference(_start);
     final progress = (elapsed.inMilliseconds / widget.duration.inMilliseconds).clamp(0.0, 1.0);
 
-    return Scaffold(
+    return QuietWhileOpen(child: Scaffold(
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(32),
@@ -89,6 +90,6 @@ class _PrayScreenState extends State<PrayScreen> {
           ),
         ),
       ),
-    );
+    ));
   }
 }

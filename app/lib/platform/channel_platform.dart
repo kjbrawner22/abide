@@ -109,6 +109,12 @@ class ChannelPlatform implements AbidePlatform {
   }
 
   @override
+  Future<void> setFocus(DateTime? until) async {
+    if (kind != PlatformKind.android) return;
+    await _channel.invokeMethod('setFocus', {'untilMs': until?.millisecondsSinceEpoch ?? 0});
+  }
+
+  @override
   Future<PrivacyCheck> privacyCheck() async {
     final m = await _channel.invokeMapMethod<String, Object?>('privacyCheck') ?? const {};
     List<String> list(String k) => [for (final x in m[k] as List? ?? const []) x as String];

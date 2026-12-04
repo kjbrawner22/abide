@@ -155,11 +155,23 @@ object PolicyEvaluator {
         people: List<Person>,
         senderName: String = "",
         senderPhone: String = "",
+        focusUntilMs: Long? = null,
     ): NotificationVerdict {
         val deliver = NotificationVerdict(NotificationDecision.deliver)
         if (app.isEmergency) return deliver
         return try {
             policy!!
+            // Praying or reading in Abide: everything waits except People.
+            if (focusUntilMs != null && now.epochMs < focusUntilMs && app.id != policy.selfAppId) {
+                if ((senderName.isNotEmpty() || senderPhone.isNotEmpty()) && matchesPerson(people, senderName, senderPhone)) {
+                    return NotificationVerdict(NotificationDecision.breakThrough)
+                }
+                val windowRelease = releaseMs(app, policy, now)
+                return NotificationVerdict(
+                    NotificationDecision.hold, null,
+                    if (windowRelease != null && windowRelease > focusUntilMs) windowRelease else focusUntilMs,
+                )
+            }
             if (app.category == Category.essential || app.id == policy.selfAppId) return deliver
             val category = policy.categoryOverrides[app.id] ?: app.category
             if (category == Category.essential || app.id in policy.alwaysAllowed) return deliver

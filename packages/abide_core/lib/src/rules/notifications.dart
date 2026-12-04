@@ -75,10 +75,20 @@ extension NotificationRules on RuleEngine {
     Iterable<AppPass> passes = const [],
     List<Person> people = const [],
     Sender? sender,
+    DateTime? focusUntil,
   }) {
     const deliver = NotificationVerdict(NotificationDecision.deliver);
     if (app.isEmergency) return deliver;
     try {
+      // Praying or reading in Abide: everything waits except People.
+      if (focusUntil != null && now.isBefore(focusUntil) && app.id != policy.selfAppId) {
+        if (sender != null && const PeopleMatcher().match(people, sender) != null) {
+          return const NotificationVerdict(NotificationDecision.breakThrough);
+        }
+        final windowRelease = _releaseTime(app, policy, now);
+        return NotificationVerdict(NotificationDecision.hold,
+            holdUntil: windowRelease != null && windowRelease.isAfter(focusUntil) ? windowRelease : focusUntil);
+      }
       if (app.category == AppCategory.essential || app.id == policy.selfAppId) return deliver;
       final category = policy.categoryOverrides[app.id] ?? app.category;
       if (category == AppCategory.essential || policy.alwaysAllowedAppIds.contains(app.id)) {

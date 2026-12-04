@@ -208,6 +208,10 @@ abstract class AbidePlatform {
   /// Android: open the setting that lets Abide run its quiet mode (DND).
   Future<void> requestQuietModeAccess();
 
+  /// Android: hold notifications until [until] (renewed while a prayer or
+  /// reading screen stays open); null ends it now.
+  Future<void> setFocus(DateTime? until);
+
   /// Reads Abide's own permissions and backup settings from the OS.
   Future<PrivacyCheck> privacyCheck();
 

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../controller.dart';
 import '../reach_out.dart';
 import '../widgets/common.dart';
+import '../widgets/quiet_while_open.dart';
 
 /// Prayer list and private notes. Plain text, on-device.
 class JournalScreen extends StatefulWidget {
@@ -64,7 +65,7 @@ class _JournalScreenState extends State<JournalScreen> {
     final open = entries.where((e) => !e.isAnswered).toList();
     final answered = entries.where((e) => e.isAnswered).toList();
 
-    return Scaffold(
+    return QuietWhileOpen(child: Scaffold(
       appBar: AppBar(title: const Text('Prayer list & journal')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _add,
@@ -103,7 +104,7 @@ class _JournalScreenState extends State<JournalScreen> {
           ),
         ],
       ),
-    );
+    ));
   }
 
   Widget _empty(BuildContext context) => Center(
