@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:abide_core/abide_core.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'abide_platform.dart';
 
@@ -106,6 +107,48 @@ class ChannelPlatform implements AbidePlatform {
     final m = await _channel.invokeMapMethod<String, String>('pickContact');
     if (m == null || (m['phone'] ?? '').isEmpty) return null;
     return PickedContact(name: m['name'] ?? m['phone']!, phone: m['phone']!);
+  }
+
+  @override
+  Future<VaultInfo?> pickVault() async {
+    final m = await _channel.invokeMapMethod<Object?, Object?>('pickVault');
+    return m == null ? null : VaultInfo.fromMap(m);
+  }
+
+  @override
+  Future<String?> vaultRead(String uri, String path) =>
+      _channel.invokeMethod<String>('vaultRead', {'uri': uri, 'path': path});
+
+  @override
+  Future<bool> vaultWrite(String uri, String path, String content) async =>
+      await _channel.invokeMethod<bool>('vaultWrite', {'uri': uri, 'path': path, 'content': content}) ?? false;
+
+  @override
+  Future<List<String>?> vaultList(String uri, String dir) =>
+      _channel.invokeListMethod<String>('vaultList', {'uri': uri, 'dir': dir});
+
+  @override
+  Future<void> releaseVault(String uri) => _channel.invokeMethod('releaseVault', {'uri': uri});
+
+  @override
+  Future<bool> openInObsidian(String vaultName, String path) async {
+    final uri = Uri.parse('obsidian://open?vault=${Uri.encodeComponent(vaultName)}'
+        '&file=${Uri.encodeComponent(path.replaceFirst(RegExp(r'\.md$'), ''))}');
+    if (kind == PlatformKind.android) {
+      // Keep notifications held while Obsidian is in front (renewed natively).
+      await _channel.invokeMethod('startAppFocus', {
+        'package': 'md.obsidian',
+        'untilMs': DateTime.now().add(const Duration(minutes: 2)).millisecondsSinceEpoch,
+      });
+    }
+    try {
+      // iOS treats "non-browser" as universal-links-only, which rules out a
+      // custom scheme like obsidian://; no browser handles it anyway.
+      return await launchUrl(uri,
+          mode: kind == PlatformKind.ios ? LaunchMode.externalApplication : LaunchMode.externalNonBrowserApplication);
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

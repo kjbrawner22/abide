@@ -3,6 +3,7 @@ package org.abide.abide
 import android.app.role.RoleManager
 import android.content.ComponentName
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.ContactsContract
@@ -52,6 +53,7 @@ class MainActivity : FlutterActivity() {
     }
     private var pendingPause: Map<String, Any?>? = null
     private var pendingContact: MethodChannel.Result? = null
+    private var pendingVault: MethodChannel.Result? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -143,6 +145,41 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 "privacyCheck" -> offMain(result) { privacyCheck() }
+                "startAppFocus" -> {
+                    AbideAccessibilityService.appFocusStarted()
+                    PolicyStore(this).setAppFocus(call.argument<String>("package"),
+                        call.argument<Number>("untilMs")?.toLong() ?: 0L)
+                    QuietMode.apply(this)
+                    result.success(null)
+                }
+                "pickVault" -> {
+                    pendingVault?.success(null)
+                    pendingVault = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).addFlags(
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                            Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION), REQ_VAULT)
+                }
+                "vaultInfo" -> offMain(result) { vaultInfo(call.argument<String>("uri")!!) }
+                "vaultRead" -> offMain(result) {
+                    VaultBridge(this, call.argument<String>("uri")!!).read(call.argument<String>("path")!!)
+                }
+                "vaultWrite" -> offMain(result) {
+                    VaultBridge(this, call.argument<String>("uri")!!)
+                        .write(call.argument<String>("path")!!, call.argument<String>("content")!!)
+                }
+                "vaultList" -> offMain(result) {
+                    VaultBridge(this, call.argument<String>("uri")!!).list(call.argument<String>("dir")!!)
+                }
+                "releaseVault" -> {
+                    try {
+                        contentResolver.releasePersistableUriPermission(Uri.parse(call.argument<String>("uri")!!),
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                    } catch (e: Exception) {
+                        // already gone
+                    }
+                    result.success(null)
+                }
                 "setFocus" -> {
                     // untilMs: when the focus lapses unless renewed (0 = off).
                     PolicyStore(this).setFocusUntil(call.argument<Number>("untilMs")?.toLong() ?: 0L)
@@ -295,10 +332,38 @@ class MainActivity : FlutterActivity() {
         startActivityForResult(pick, REQ_CONTACT)
     }
 
+    /** Name, whether it's a vault, and its Daily notes settings. */
+    private fun vaultInfo(uri: String): Map<String, Any?> {
+        val v = VaultBridge(this, uri)
+        return mapOf(
+            "uri" to uri,
+            "name" to v.name,
+            "isVault" to v.isVault,
+            "dailyNotesJson" to v.read(".obsidian/daily-notes.json"),
+        )
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VAULT) {
+            val result = pendingVault ?: return
+            pendingVault = null
+            val uri = data?.data
+            if (resultCode != RESULT_OK || uri == null) {
+                result.success(null)
+                return
+            }
+            try {
+                contentResolver.takePersistableUriPermission(uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            } catch (e: SecurityException) {
+                // still usable for this session
+            }
+            offMain(result) { vaultInfo(uri.toString()) }
+            return
+        }
         if (requestCode != REQ_CONTACT) return
         val result = pendingContact ?: return
         pendingContact = null
@@ -329,5 +394,6 @@ class MainActivity : FlutterActivity() {
         private const val REQ_CONTACT = 4201
         private const val REQ_HOME = 4202
         private const val REQ_POST = 4203
+        private const val REQ_VAULT = 4204
     }
 }

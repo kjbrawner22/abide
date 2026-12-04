@@ -91,6 +91,10 @@ accessibility service turned on until you open *Settings → Apps → Abide → 
 Allow restricted settings*. Play Store installs don't need this. Reinstalling
 or updating a sideloaded build can also switch the service off again.
 
+Optional: keep the prayer list and journal in your **Obsidian vault** as
+Markdown (Settings → Connect Obsidian vault). See
+[docs/obsidian-plan.md](docs/obsidian-plan.md).
+
 Optional, for holding notifications during windows: *Hold notifications*
 (notification access) and *Quiet mode* (Do Not Disturb access), in onboarding
 or Settings → Phone setup. Both are sideload-restricted like accessibility.

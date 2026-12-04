@@ -3,13 +3,15 @@ import FamilyControls
 import Flutter
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 import WidgetKit
 
 /// iOS side of the `org.abide/platform` channel (see channel_platform.dart).
-final class AbidePlugin: NSObject, FlutterPlugin, CNContactPickerDelegate {
+final class AbidePlugin: NSObject, FlutterPlugin, CNContactPickerDelegate, UIDocumentPickerDelegate {
     private let channel: FlutterMethodChannel
     private var contactResult: FlutterResult?
+    private var vaultResult: FlutterResult?
 
     init(channel: FlutterMethodChannel) {
         self.channel = channel
@@ -101,6 +103,29 @@ final class AbidePlugin: NSObject, FlutterPlugin, CNContactPickerDelegate {
         case "takeInitialPauseRequest":
             result(takePendingPause())
 
+        case "pickVault":
+            vaultResult?(nil)
+            vaultResult = result
+            let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder])
+            picker.delegate = self
+            topViewController()?.present(picker, animated: true)
+
+        case "vaultRead":
+            guard let uri = args["uri"] as? String, let path = args["path"] as? String else { return result(nil) }
+            result(VaultFiles.read(bookmark: uri, path: path))
+
+        case "vaultWrite":
+            guard let uri = args["uri"] as? String, let path = args["path"] as? String,
+                  let content = args["content"] as? String else { return result(false) }
+            result(VaultFiles.write(bookmark: uri, path: path, content: content))
+
+        case "vaultList":
+            guard let uri = args["uri"] as? String, let dir = args["dir"] as? String else { return result(nil) }
+            result(VaultFiles.list(bookmark: uri, dir: dir))
+
+        case "releaseVault", "startAppFocus", "setFocus":
+            result(nil)
+
         case "installedApps": result([])
         case "essentialApps": result([:])
         case "launchApp", "goHome", "openLauncherSettings", "openAppInfo": result(nil) // iOS can't open other apps by id
@@ -119,6 +144,19 @@ final class AbidePlugin: NSObject, FlutterPlugin, CNContactPickerDelegate {
     @objc private func didBecomeActive() {
         ShieldReconciler.reconcile()
         if let p = takePendingPause() { channel.invokeMethod("pauseRequested", arguments: p) }
+    }
+
+    // MARK: Obsidian vault folder
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return documentPickerWasCancelled(controller) }
+        vaultResult?(VaultFiles.info(pickedFolder: url))
+        vaultResult = nil
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        vaultResult?(nil)
+        vaultResult = nil
     }
 
     // MARK: FamilyActivityPicker

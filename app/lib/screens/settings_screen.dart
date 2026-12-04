@@ -11,6 +11,7 @@ import '../platform/abide_platform.dart';
 import '../widgets/common.dart';
 import 'all_apps_screen.dart';
 import 'people_screen.dart';
+import 'obsidian_settings.dart';
 import 'privacy_screen.dart';
 import 'windows_screen.dart';
 
@@ -140,6 +141,7 @@ class SettingsScreen extends StatelessWidget {
             ]),
           ),
           const SectionLabel('Your data'),
+          const ObsidianRow(),
           TextRow('Your privacy',
               subtitle: 'What stays on this phone, checked live',
               onTap: () => _push(context, const PrivacyScreen())),

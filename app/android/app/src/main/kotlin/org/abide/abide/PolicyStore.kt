@@ -19,8 +19,20 @@ class PolicyStore(context: Context) {
 
     fun passes(): List<PolicyEvaluator.Pass> = load()?.second ?: emptyList()
 
-    /** Until when the person is praying or reading in Abide (0 = not). */
-    fun focusUntilMs(): Long = prefs.getLong(KEY_FOCUS, 0L)
+    /** Until when notifications are held for prayer/reading: in Abide, or in
+     *  an app opened from Abide's journal (Obsidian). 0 = not. */
+    fun focusUntilMs(): Long = maxOf(prefs.getLong(KEY_FOCUS, 0L), prefs.getLong(KEY_APP_FOCUS_UNTIL, 0L))
+
+    /** The app whose time in front counts as journaling (e.g. Obsidian). */
+    fun appFocusPackage(): String? = prefs.getString(KEY_APP_FOCUS_PKG, null)
+
+    /** The app opened from Abide, while its lease lasts; null otherwise. */
+    fun activeAppFocus(now: Long = System.currentTimeMillis()): String? =
+        appFocusPackage()?.takeIf { prefs.getLong(KEY_APP_FOCUS_UNTIL, 0L) > now }
+
+    fun setAppFocus(pkg: String?, untilMs: Long) {
+        prefs.edit().putString(KEY_APP_FOCUS_PKG, pkg).putLong(KEY_APP_FOCUS_UNTIL, untilMs).apply()
+    }
 
     fun setFocusUntil(ms: Long) {
         prefs.edit().putLong(KEY_FOCUS, ms).apply()
@@ -54,6 +66,8 @@ class PolicyStore(context: Context) {
     companion object {
         private const val KEY = "sync"
         private const val KEY_FOCUS = "focusUntil"
+        private const val KEY_APP_FOCUS_PKG = "appFocusPackage"
+        private const val KEY_APP_FOCUS_UNTIL = "appFocusUntil"
 
         @Volatile
         private var cached: Pair<PolicyEvaluator.Policy, List<PolicyEvaluator.Pass>>? = null

@@ -112,6 +112,44 @@ class DemoPlatform implements AbidePlatform {
   @override
   Future<PrivacyCheck> privacyCheck() async => privacy;
 
+  /// An in-memory vault for previews and tests: path → content.
+  final vaultFiles = <String, String>{};
+  VaultInfo? nextVault =
+      const VaultInfo(uri: 'demo://vault', name: 'Notes', isVault: true);
+  final obsidianOpened = <String>[];
+  bool obsidianInstalled = true;
+
+  @override
+  Future<VaultInfo?> pickVault() async => nextVault;
+
+  @override
+  Future<String?> vaultRead(String uri, String path) async => vaultFiles[path];
+
+  @override
+  Future<bool> vaultWrite(String uri, String path, String content) async {
+    vaultFiles[path] = content;
+    return true;
+  }
+
+  @override
+  Future<List<String>?> vaultList(String uri, String dir) async {
+    final prefix = dir.isEmpty ? '' : '$dir/';
+    final names = [
+      for (final p in vaultFiles.keys)
+        if (p.startsWith(prefix) && !p.substring(prefix.length).contains('/')) p.substring(prefix.length)
+    ];
+    return names.isEmpty && !vaultFiles.keys.any((p) => p.startsWith(prefix)) ? null : names;
+  }
+
+  @override
+  Future<void> releaseVault(String uri) async {}
+
+  @override
+  Future<bool> openInObsidian(String vaultName, String path) async {
+    obsidianOpened.add('$vaultName/$path');
+    return obsidianInstalled;
+  }
+
   /// Every focus call, newest last (null = ended).
   final focusCalls = <DateTime?>[];
 

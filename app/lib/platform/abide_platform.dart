@@ -156,6 +156,26 @@ class PrivacyCheck {
   final bool? backupsExcluded;
 }
 
+/// A folder picked as an Obsidian vault.
+class VaultInfo {
+  const VaultInfo({required this.uri, required this.name, required this.isVault, this.dailyNotesJson});
+  final String uri;
+  final String name;
+
+  /// Whether it has an `.obsidian` folder.
+  final bool isVault;
+
+  /// The vault's `.obsidian/daily-notes.json`, if any.
+  final String? dailyNotesJson;
+
+  factory VaultInfo.fromMap(Map<Object?, Object?> m) => VaultInfo(
+        uri: m['uri'] as String,
+        name: m['name'] as String? ?? 'Vault',
+        isVault: m['isVault'] as bool? ?? false,
+        dailyNotesJson: m['dailyNotesJson'] as String?,
+      );
+}
+
 class PickedContact {
   const PickedContact({required this.name, required this.phone});
   final String name;
@@ -211,6 +231,26 @@ abstract class AbidePlatform {
   /// Android: hold notifications until [until] (renewed while a prayer or
   /// reading screen stays open); null ends it now.
   Future<void> setFocus(DateTime? until);
+
+  // ---- Obsidian vault (files only; never the network) ----------------------
+
+  /// Asks the person to pick their vault folder; null if cancelled.
+  Future<VaultInfo?> pickVault();
+
+  Future<String?> vaultRead(String uri, String path);
+
+  /// Creates folders and the file as needed; false if it couldn't.
+  Future<bool> vaultWrite(String uri, String path, String content);
+
+  /// File names directly in [dir]; null if the folder doesn't exist.
+  Future<List<String>?> vaultList(String uri, String dir);
+
+  /// Gives up access to the folder (on disconnect). Files stay.
+  Future<void> releaseVault(String uri);
+
+  /// Opens [path] in Obsidian, holding notifications while Obsidian stays in
+  /// front (Android). False if Obsidian isn't installed.
+  Future<bool> openInObsidian(String vaultName, String path);
 
   /// Reads Abide's own permissions and backup settings from the OS.
   Future<PrivacyCheck> privacyCheck();

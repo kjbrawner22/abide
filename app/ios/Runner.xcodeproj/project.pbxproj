@@ -18,6 +18,7 @@
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		AB1DE0000000000000000002 /* AbidePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1DE0000000000000000001 /* AbidePlugin.swift */; };
 		AB1DE0000000000000000004 /* AbideShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1DE0000000000000000003 /* AbideShared.swift */; };
+		AB1DE0000000000000000007 /* VaultFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB1DE0000000000000000006 /* VaultFiles.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -64,6 +65,7 @@
 		AB1DE0000000000000000001 /* AbidePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AbidePlugin.swift; sourceTree = "<group>"; };
 		AB1DE0000000000000000003 /* AbideShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = AbideShared.swift; path = ../Shared/AbideShared.swift; sourceTree = "<group>"; };
 		AB1DE0000000000000000005 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		AB1DE0000000000000000006 /* VaultFiles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VaultFiles.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -129,6 +131,7 @@
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
 				7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */,
 				AB1DE0000000000000000001 /* AbidePlugin.swift */,
+				AB1DE0000000000000000006 /* VaultFiles.swift */,
 				AB1DE0000000000000000003 /* AbideShared.swift */,
 				AB1DE0000000000000000005 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
@@ -293,6 +296,7 @@
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
 				7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */,
 				AB1DE0000000000000000002 /* AbidePlugin.swift in Sources */,
+				AB1DE0000000000000000007 /* VaultFiles.swift in Sources */,
 				AB1DE0000000000000000004 /* AbideShared.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

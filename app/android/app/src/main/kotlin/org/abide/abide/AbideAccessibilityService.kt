@@ -26,6 +26,7 @@ class AbideAccessibilityService : AccessibilityService() {
 
     private val recheck = object : Runnable {
         override fun run() {
+            foreground?.let { followAppFocus(it) }
             foreground?.let { evaluate(it, fromTimer = true) }
             handler.postDelayed(this, RECHECK_MS)
         }
@@ -41,14 +42,40 @@ class AbideAccessibilityService : AccessibilityService() {
         if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg in IGNORED || pkg == packageName) {
-            if (pkg == packageName) foreground = null
+            if (pkg == packageName) {
+                foreground = null
+                followAppFocus(pkg) // back in Abide: its own screens decide
+            }
             return
         }
         // Only launchable apps count; keyboards, dialogs and overlays don't
         // change what's "in front".
         val entry = entryFor(pkg) ?: return
         foreground = entry.id
+        followAppFocus(entry.id)
         evaluate(entry.id, fromTimer = false)
+    }
+
+    /**
+     * Quiet that follows an app opened from Abide's journal (Obsidian): renew
+     * it while that app is in front, end it as soon as anything else is.
+     */
+    private fun followAppFocus(pkg: String) {
+        val target = store.appFocusPackage() ?: return
+        val now = System.currentTimeMillis()
+        if (pkg == target && store.activeAppFocus(now) == target) {
+            appFocusSeen = true
+            store.setAppFocus(target, now + APP_FOCUS_LEASE_MS)
+        } else if (pkg == packageName && !appFocusSeen) {
+            // Abide's own windows settling while it hands off to the app —
+            // not a return to Abide yet. (Ending here paused Obsidian.)
+            return
+        } else {
+            appFocusSeen = false
+            store.setAppFocus(null, 0L)
+            QuietMode.apply(this)
+            AbideNotificationListener.requestReconcile() // release what it held
+        }
     }
 
     private fun entryFor(pkg: String): AppCatalog.Entry? =
@@ -58,6 +85,10 @@ class AbideAccessibilityService : AccessibilityService() {
 
     private fun evaluate(pkg: String, fromTimer: Boolean) {
         val entry = entryFor(pkg) ?: return
+        // Opened from Abide's prayer list / journal (Obsidian): that's prayer,
+        // not a distraction, so no window pauses it. followAppFocus has already
+        // renewed or cleared the lease, so this only holds while it's in front.
+        if (pkg == store.activeAppFocus()) return
         val decision = PolicyEvaluator.decide(
             PolicyEvaluator.App(entry.id, entry.category, entry.isEmergency),
             store.policy(),
@@ -90,8 +121,17 @@ class AbideAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        /** Whether the app opened from Abide has come to the front yet. */
+        @Volatile private var appFocusSeen = false
+
+        /** Abide is about to open the app: wait for it before following. */
+        fun appFocusStarted() {
+            appFocusSeen = false
+        }
+
         private const val RECHECK_MS = 30_000L
         private const val DEBOUNCE_MS = 2_000L
+        private const val APP_FOCUS_LEASE_MS = 2 * 60_000L
         private val IGNORED = setOf("com.android.systemui", "android")
     }
 }

@@ -52,7 +52,11 @@ class _PrivacyScreenState extends State<PrivacyScreen> {
           const SectionLabel('What Abide keeps on this phone'),
           const _Fact('Your settings', 'Quiet windows, pause choices, and the apps you allowed or paused.'),
           const _Fact('People', 'Names and numbers you picked, for Call / Text and messages that reach you.'),
-          const _Fact('Journal and prayers', 'Plain text, only on this phone.'),
+          if (app.state.vault == null)
+            const _Fact('Journal and prayers', 'Plain text, only on this phone.')
+          else
+            _Fact('Journal and prayers',
+                'Markdown files in your Obsidian vault "${app.state.vault!.name}". They leave this phone only if that vault syncs (Obsidian Sync, iCloud, git…) — Abide itself never sends them.'),
           const _Fact('Pause history', 'What you chose at each pause, for your eyes only. Never shown as stats.'),
           const _Fact('Held notifications', 'Never stored. A peek reads them live from the phone.'),
           Padding(

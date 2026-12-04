@@ -5,6 +5,7 @@ import '../rules/app_ref.dart';
 import '../rules/quiet_window.dart';
 import '../rules/rule_engine.dart';
 import '../rules/work_length.dart';
+import '../vault/vault_formats.dart';
 
 /// Everything Abide persists, as one immutable value. The app layer saves it
 /// as JSON on-device; nothing here ever leaves the phone unless the person
@@ -26,6 +27,7 @@ class AbideState {
     this.lastWorkLength,
     this.peeksUsed = const {},
     this.quietWhileReading = true,
+    this.vault,
   });
 
   factory AbideState.initial() => AbideState(policy: Policy(windows: defaultWindows()));
@@ -48,6 +50,10 @@ class AbideState {
 
   /// The length chosen at the last "Begin work"; preselected next time.
   final WorkLength? lastWorkLength;
+
+  /// When set, prayers and journal notes live in this Obsidian vault instead
+  /// of [journal].
+  final VaultConfig? vault;
 
   /// Hold notifications while praying, reading Scripture or journaling.
   final bool quietWhileReading;
@@ -87,6 +93,8 @@ class AbideState {
     WorkLength? lastWorkLength,
     Map<String, int>? peeksUsed,
     bool? quietWhileReading,
+    VaultConfig? vault,
+    bool clearVault = false,
   }) =>
       AbideState(
         policy: policy ?? this.policy,
@@ -104,6 +112,7 @@ class AbideState {
         lastWorkLength: lastWorkLength ?? this.lastWorkLength,
         peeksUsed: peeksUsed ?? this.peeksUsed,
         quietWhileReading: quietWhileReading ?? this.quietWhileReading,
+        vault: clearVault ? null : (vault ?? this.vault),
       );
 
   // ---- Convenience updates -------------------------------------------------
@@ -207,6 +216,7 @@ class AbideState {
         'lastWorkLength': lastWorkLength?.toJson(),
         'peeksUsed': peeksUsed,
         'quietWhileReading': quietWhileReading,
+        'vault': vault?.toJson(),
       };
 
   factory AbideState.fromJson(Map<String, Object?> j) {
@@ -236,6 +246,7 @@ class AbideState {
       onboarded: j['onboarded'] as bool? ?? false,
       lastWorkLength: WorkLength.fromJson(j['lastWorkLength']),
       quietWhileReading: j['quietWhileReading'] as bool? ?? true,
+      vault: VaultConfig.fromJson(j['vault']),
       peeksUsed: {
         for (final e in ((j['peeksUsed'] as Map?) ?? const {}).entries)
           if (e.value is int) e.key as String: e.value as int

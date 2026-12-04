@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'journal_store.dart';
 import 'platform/abide_platform.dart';
 
 /// Persists [AbideState] on-device.
@@ -183,6 +184,52 @@ class AppController extends ChangeNotifier {
   DateTime? activeUntil(QuietWindow w) => engine.activeUntil(_state.policy, w, now());
 
   bool isActive(QuietWindow w) => engine.activeWindows(_state.policy, now()).any((x) => x.id == w.id);
+
+  // ---- Journal: Abide's storage or an Obsidian vault ------------------------
+
+  JournalStore get journalStore {
+    final v = _state.vault;
+    return v == null ? LocalJournalStore(this) : VaultJournalStore(this, v);
+  }
+
+  /// Connects a picked folder as the journal's home.
+  Future<void> connectVault(VaultInfo info) async {
+    final config = VaultConfig(
+      uri: info.uri,
+      name: info.name,
+      layout: VaultLayout.fromDailyNotesJson(info.dailyNotesJson),
+    );
+    await update((s) => s.copyWith(vault: config));
+    await VaultJournalStore(this, config).ensurePrayerList();
+  }
+
+  /// Moves Abide's own prayers and notes into the vault. Each entry is removed
+  /// from Abide only after it's written. Returns how many moved.
+  Future<int> moveJournalToVault() async {
+    final v = _state.vault;
+    if (v == null) return 0;
+    final store = VaultJournalStore(this, v);
+    final entries = [..._state.journal]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    var moved = 0;
+    for (final e in entries) {
+      try {
+        await store.add(e.kind, e.text, personId: e.personId, at: e.createdAt, answeredAt: e.answeredAt);
+      } on VaultWriteException {
+        continue; // stays in Abide; try again later
+      }
+      moved++;
+      await update((s) => s.removeEntry(e.id));
+    }
+    return moved;
+  }
+
+  /// Stops using the vault. Its files stay where they are.
+  Future<void> disconnectVault() async {
+    final v = _state.vault;
+    if (v == null) return;
+    await update((s) => s.copyWith(clearVault: true));
+    await platform.releaseVault(v.uri).catchError((Object _) {});
+  }
 
   // ---- Quiet while praying and reading ---------------------------------------
 
