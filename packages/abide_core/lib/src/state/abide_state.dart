@@ -5,6 +5,7 @@ import '../rules/app_ref.dart';
 import '../rules/quiet_window.dart';
 import '../rules/rule_engine.dart';
 import '../rules/work_length.dart';
+import '../study/study.dart';
 import '../vault/vault_formats.dart';
 
 /// Everything Abide persists, as one immutable value. The app layer saves it
@@ -28,6 +29,7 @@ class AbideState {
     this.peeksUsed = const {},
     this.quietWhileReading = true,
     this.vault,
+    this.studyDraft,
   });
 
   factory AbideState.initial() => AbideState(policy: Policy(windows: defaultWindows()));
@@ -54,6 +56,9 @@ class AbideState {
   /// When set, prayers and journal notes live in this Obsidian vault instead
   /// of [journal].
   final VaultConfig? vault;
+
+  /// A Scripture study in progress, kept until its notes are committed.
+  final StudySession? studyDraft;
 
   /// Hold notifications while praying, reading Scripture or journaling.
   final bool quietWhileReading;
@@ -95,6 +100,8 @@ class AbideState {
     bool? quietWhileReading,
     VaultConfig? vault,
     bool clearVault = false,
+    StudySession? studyDraft,
+    bool clearStudyDraft = false,
   }) =>
       AbideState(
         policy: policy ?? this.policy,
@@ -113,6 +120,7 @@ class AbideState {
         peeksUsed: peeksUsed ?? this.peeksUsed,
         quietWhileReading: quietWhileReading ?? this.quietWhileReading,
         vault: clearVault ? null : (vault ?? this.vault),
+        studyDraft: clearStudyDraft ? null : (studyDraft ?? this.studyDraft),
       );
 
   // ---- Convenience updates -------------------------------------------------
@@ -217,6 +225,7 @@ class AbideState {
         'peeksUsed': peeksUsed,
         'quietWhileReading': quietWhileReading,
         'vault': vault?.toJson(),
+        'studyDraft': studyDraft?.toJson(),
       };
 
   factory AbideState.fromJson(Map<String, Object?> j) {
@@ -247,6 +256,7 @@ class AbideState {
       lastWorkLength: WorkLength.fromJson(j['lastWorkLength']),
       quietWhileReading: j['quietWhileReading'] as bool? ?? true,
       vault: VaultConfig.fromJson(j['vault']),
+      studyDraft: StudySession.fromJson(j['studyDraft']),
       peeksUsed: {
         for (final e in ((j['peeksUsed'] as Map?) ?? const {}).entries)
           if (e.value is int) e.key as String: e.value as int

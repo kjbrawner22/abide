@@ -103,7 +103,8 @@ class _PeekScreenState extends State<PeekScreen> {
                     Dismissible(
                       key: ValueKey(n.key),
                       onDismissed: (_) => _clear([n]),
-                      background: Container(color: scheme.surfaceContainerHighest),
+                      background: const _ClearHint(Alignment.centerLeft),
+                      secondaryBackground: const _ClearHint(Alignment.centerRight),
                       child: TextRow(
                         n.title.isEmpty ? n.label : n.title,
                         subtitle: n.text.isEmpty ? null : n.text,
@@ -147,5 +148,27 @@ class _PeekScreenState extends State<PeekScreen> {
       byApp.putIfAbsent(n.label, () => []).add(n);
     }
     return byApp;
+  }
+}
+
+/// Behind a held notification being swiped away: says what letting go does.
+class _ClearHint extends StatelessWidget {
+  const _ClearHint(this.alignment);
+  final Alignment alignment;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.onSurfaceVariant;
+    return Container(
+      color: scheme.surfaceContainerHighest,
+      alignment: alignment,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(Icons.notifications_off_outlined, size: 20, color: color),
+        const SizedBox(width: 8),
+        Text('Clear', style: Theme.of(context).textTheme.labelLarge?.copyWith(color: color)),
+      ]),
+    );
   }
 }

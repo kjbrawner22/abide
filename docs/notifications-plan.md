@@ -60,6 +60,8 @@ Night Watch, Sabbath, Work).
    a minute of clearing, or whose `when` is no later than the clear, is taken
    away; a newer one under the same key still comes through.
 
+   <img src="screenshots/peek-clear.png" width="300" alt="A held notification being swiped away">
+
 Both permissions are sideload-restricted on Android 13+ (same "Allow
 restricted settings" step as accessibility), and both are optional: without
 them Abide works exactly as today.
@@ -135,6 +137,8 @@ is on) — iPhone just shows the guide for now.
   the listener must snooze repeats without a storm of work.
 - Ongoing notifications (music, navigation, calls) can't be snoozed and
   shouldn't be: always deliver `FLAG_ONGOING_EVENT`.
+- The phone's own notices (`android`, System UI: security, storage, setup)
+  are never held either. Found when an emulator keyboard notice was held.
 - Work-profile / multi-user notifications appear under another user handle.
 - Google Play: notification-listener use must be disclosed in the listing,
   like the accessibility service.

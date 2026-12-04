@@ -18,6 +18,21 @@ abstract class JournalStore {
   /// Abide's own storage only; vault notes are edited in Obsidian.
   Future<void> edit(JournalEntry e, String text);
   Future<void> remove(JournalEntry e);
+
+  /// Commits a Scripture study as one entry. In a vault, returns its path.
+  Future<String?> addStudy(StudySession s);
+
+  /// Every note from committed studies, for showing beside the text.
+  Future<List<PastStudyNote>> loadStudies();
+}
+
+List<PastStudyNote> _pastNotes(String md, {required String title, DateTime? date, String? path}) {
+  final parsed = StudyFormat.parse(md);
+  return [
+    for (final n in parsed.notes)
+      if (n.text.isNotEmpty)
+        PastStudyNote(anchor: n.anchor, text: n.text, title: title, date: parsed.date ?? date, path: path),
+  ];
 }
 
 class LocalJournalStore implements JournalStore {
@@ -43,6 +58,23 @@ class LocalJournalStore implements JournalStore {
 
   @override
   Future<void> remove(JournalEntry e) => app.update((s) => s.removeEntry(e.id));
+
+  @override
+  Future<String?> addStudy(StudySession s) async {
+    final text = '# ${s.title}\n\n${StudyFormat.body(s, app.verseText)}';
+    await app.update((st) =>
+        st.upsertEntry(JournalEntry(id: app.newId(), kind: EntryKind.study, text: text, createdAt: app.now())));
+    return null;
+  }
+
+  @override
+  Future<List<PastStudyNote>> loadStudies() async => [
+        for (final e in app.state.journal)
+          if (e.kind == EntryKind.study)
+            ..._pastNotes(e.text, title: _title(e.text), date: e.createdAt),
+      ];
+
+  static String _title(String text) => StudyFormat.splitEntry(text).title;
 }
 
 class VaultWriteException implements Exception {
@@ -116,7 +148,10 @@ class VaultJournalStore implements JournalStore {
   @override
   Future<void> add(EntryKind kind, String text, {String? personId, DateTime? at, DateTime? answeredAt}) async {
     final when = at ?? app.now();
-    if (kind == EntryKind.prayer) {
+    if (kind == EntryKind.study) {
+      final e = StudyFormat.splitEntry(text);
+      await _writeStudy(e.title, e.body, when, translation: null);
+    } else if (kind == EntryKind.prayer) {
       final taken = {...?await app.platform.vaultList(vault.uri, layout.prayersFolder)};
       final path = '${layout.prayersFolder}/${PrayerNotes.fileName(text, taken)}';
       final entry = JournalEntry(
@@ -142,6 +177,42 @@ class VaultJournalStore implements JournalStore {
 
   @override
   Future<void> remove(JournalEntry e) => throw UnsupportedError('Delete in Obsidian');
+
+  @override
+  Future<String?> addStudy(StudySession s) => _writeStudy(
+      s.title, StudyFormat.body(s, app.verseText), app.now(),
+      translation: app.state.translationId.toUpperCase());
+
+  /// Writes a study note to `Abide/Study/` and links it from that day's
+  /// daily note.
+  Future<String> _writeStudy(String title, String body, DateTime when, {required String? translation}) async {
+    final folder = layout.studyFolder;
+    final taken = {...?await app.platform.vaultList(vault.uri, folder)};
+    final name = StudyFormat.fileNameFor(title, when, taken);
+    final path = '$folder/$name';
+    await _write(path, StudyFormat.withProperties(title, body, date: when, translation: translation));
+    // A line in that day's daily note links to it.
+    final daily = layout.dailyNotePath(when);
+    final existing = await app.platform.vaultRead(vault.uri, daily);
+    final link = name.substring(0, name.length - 3);
+    await _write(daily, DailyNotes.append(existing, when, 'Studied [[$link]]'));
+    return path;
+  }
+
+  @override
+  Future<List<PastStudyNote>> loadStudies() async {
+    final out = <PastStudyNote>[];
+    final folder = layout.studyFolder;
+    for (final name in await app.platform.vaultList(vault.uri, folder) ?? const <String>[]) {
+      if (!name.endsWith('.md')) continue;
+      final path = '$folder/$name';
+      final md = await app.platform.vaultRead(vault.uri, path);
+      if (md == null || !StudyFormat.isStudy(md)) continue;
+      final title = name.substring(0, name.length - 3).replaceFirst(RegExp(r'^\d{4}-\d{2}-\d{2} '), '');
+      out.addAll(_pastNotes(md, title: title, path: path));
+    }
+    return out;
+  }
 
   /// The note to open in Obsidian for [e].
   String pathFor(JournalEntry e) => e.id.startsWith('daily:') ? e.id.substring(6).split('#').first : e.id;

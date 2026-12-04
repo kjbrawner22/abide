@@ -185,6 +185,66 @@ class AppController extends ChangeNotifier {
 
   bool isActive(QuietWindow w) => engine.activeWindows(_state.policy, now()).any((x) => x.id == w.id);
 
+  // ---- Scripture study -------------------------------------------------------
+
+  /// A verse's text in the current translation, for quoting in study notes.
+  String? verseText(String book, int chapter, int verse) {
+    for (final v in _bible?.chapter(book, chapter) ?? const <Verse>[]) {
+      if (v.number == verse) return v.text;
+    }
+    return null;
+  }
+
+  StudySession? get studyDraft => _state.studyDraft;
+
+  /// Saves the study draft without re-syncing the rules to the phone (it
+  /// changes as you type).
+  Future<void> _updateDraft(StudySession? Function(StudySession? s) change) async {
+    final next = change(_state.studyDraft);
+    _state = next == null ? _state.copyWith(clearStudyDraft: true) : _state.copyWith(studyDraft: next);
+    notifyListeners();
+    await store.save(_state);
+  }
+
+  StudySession _newSession() => StudySession(id: newId(), startedAt: now());
+
+  /// Adds or updates a note, starting a study if none is open.
+  Future<void> saveStudyNote(StudyNote note) =>
+      _updateDraft((s) => (s ?? _newSession()).upsertNote(note));
+
+  Future<void> removeStudyNote(String id) => _updateDraft((s) => s?.removeNote(id));
+
+  /// Records a chapter read while a study is open.
+  Future<void> studyReadChapter(String book, int chapter) async {
+    final s = _state.studyDraft;
+    if (s == null || s.chapters.any((c) => c.book == book && c.chapter == chapter)) return;
+    await _updateDraft((s) => s!.withChapter(book, chapter));
+  }
+
+  Future<void> setStudyReflection(String text) =>
+      _updateDraft((s) => (s ?? _newSession()).withReflection(text));
+
+  Future<void> discardStudy() => _updateDraft((_) => null);
+
+  /// Commits every note of the open study together, then clears it. Returns
+  /// the vault path when it went to Obsidian.
+  Future<String?> commitStudy() async {
+    final s = _state.studyDraft;
+    if (s == null || s.isEmpty) return null;
+    final path = await journalStore.addStudy(s);
+    await _updateDraft((_) => null);
+    _pastStudy = null; // re-read with the new notes
+    return path;
+  }
+
+  Future<List<PastStudyNote>>? _pastStudy;
+
+  /// Notes from committed studies, read once per run (and after a commit).
+  Future<List<PastStudyNote>> pastStudyNotes() => _pastStudy ??= journalStore.loadStudies().catchError((Object e) {
+        _pastStudy = null;
+        return <PastStudyNote>[];
+      });
+
   // ---- Journal: Abide's storage or an Obsidian vault ------------------------
 
   JournalStore get journalStore {
@@ -200,6 +260,7 @@ class AppController extends ChangeNotifier {
       layout: VaultLayout.fromDailyNotesJson(info.dailyNotesJson),
     );
     await update((s) => s.copyWith(vault: config));
+    _pastStudy = null;
     await VaultJournalStore(this, config).ensurePrayerList();
   }
 
@@ -228,6 +289,7 @@ class AppController extends ChangeNotifier {
     final v = _state.vault;
     if (v == null) return;
     await update((s) => s.copyWith(clearVault: true));
+    _pastStudy = null;
     await platform.releaseVault(v.uri).catchError((Object _) {});
   }
 

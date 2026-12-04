@@ -2,9 +2,12 @@ import 'package:abide_core/abide_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../controller.dart';
-import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/quiet_while_open.dart';
+import 'chapter_screen.dart';
+import 'study_review_screen.dart';
+
+export 'chapter_screen.dart';
 
 /// Offline Bible: books → chapters → a chapter with a clear end.
 class ReaderScreen extends StatelessWidget {
@@ -17,6 +20,7 @@ class ReaderScreen extends StatelessWidget {
       appBar: AppBar(title: Text(translations[app.state.translationId] ?? 'Scripture')),
       body: ListView(
         children: [
+          if (app.studyDraft case final draft? when !draft.isEmpty) _StudyBanner(draft: draft),
           const SectionLabel('Old Testament'),
           for (final b in bibleBooks.take(39)) _bookRow(context, b),
           const SectionLabel('New Testament'),
@@ -32,6 +36,49 @@ class ReaderScreen extends StatelessWidget {
         onTap: () => Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => _ChapterPicker(book: b))),
       );
+}
+
+/// A study in progress: pick up where you left off, or finish it.
+class _StudyBanner extends StatelessWidget {
+  const _StudyBanner({required this.draft});
+  final StudySession draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final count = draft.sortedNotes.length;
+    final last = draft.chapters.isEmpty ? null : draft.chapters.last;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+      decoration: BoxDecoration(color: scheme.surfaceContainerHigh, borderRadius: BorderRadius.circular(12)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Study in progress', style: Theme.of(context).textTheme.labelMedium),
+          Text('${draft.title} · $count ${count == 1 ? 'note' : 'notes'}',
+              style: Theme.of(context).textTheme.titleMedium),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              if (last != null)
+                TextButton(
+                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => ChapterScreen(bookCode: last.book, chapter: last.chapter))),
+                  child: Text('Continue'),
+                ),
+              FilledButton.tonal(
+                style: FilledButton.styleFrom(minimumSize: const Size(88, 40)),
+                onPressed: () =>
+                    Navigator.of(context).push(MaterialPageRoute(builder: (_) => const StudyReviewScreen())),
+                child: const Text('Finish'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _ChapterPicker extends StatelessWidget {
@@ -67,62 +114,6 @@ class _ChapterPicker extends StatelessWidget {
             child: Text('${i + 1}'),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// One chapter. Ends with a full stop, not an autoplay: "Next" is offered
-/// quietly, "Close" is the primary action.
-class ChapterScreen extends StatelessWidget {
-  const ChapterScreen({super.key, required this.bookCode, required this.chapter});
-  final String bookCode;
-  final int chapter;
-
-  @override
-  Widget build(BuildContext context) {
-    final app = AppScope.of(context);
-    final bible = app.bible;
-    final book = BookInfo.byCode(bookCode)!;
-    final verses = bible?.chapter(bookCode, chapter) ?? const <Verse>[];
-    final total = bible?.chapterCount(bookCode) ?? 0;
-    final scheme = Theme.of(context).colorScheme;
-    final title = bookCode == 'PSA' ? 'Psalm $chapter' : '${book.name} $chapter';
-    final base = scriptureStyle(context, size: 19);
-
-    return Scaffold(
-      appBar: AppBar(title: Text(title)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-        children: [
-          Text.rich(
-            TextSpan(children: [
-              for (final v in verses) ...[
-                TextSpan(
-                  text: '${v.number} ',
-                  style: base.copyWith(fontSize: 11, color: scheme.onSurfaceVariant),
-                ),
-                TextSpan(text: '${v.text} ', style: base),
-              ]
-            ]),
-          ),
-          const SizedBox(height: 40),
-          Center(
-            child: Text('End of $title.',
-                style: TextStyle(color: scheme.onSurfaceVariant)),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-          if (chapter < total)
-            TextButton(
-              onPressed: () => Navigator.of(context).pushReplacement(MaterialPageRoute(
-                  builder: (_) => ChapterScreen(bookCode: bookCode, chapter: chapter + 1))),
-              child: Text('Go on to ${bookCode == 'PSA' ? 'Psalm' : book.name} ${chapter + 1}'),
-            ),
-        ],
       ),
     );
   }

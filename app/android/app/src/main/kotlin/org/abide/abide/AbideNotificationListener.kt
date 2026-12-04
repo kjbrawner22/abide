@@ -67,6 +67,8 @@ class AbideNotificationListener : NotificationListenerService() {
     /** Notifications Abide never holds. */
     private fun exempt(sbn: StatusBarNotification): Boolean {
         if (sbn.packageName == packageName) return true
+        // The phone itself: security, storage, update and setup notices.
+        if (sbn.packageName in SYSTEM_PACKAGES) return true
         val n = sbn.notification
         // Music, navigation, calls and downloads.
         if (n.flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE) != 0) return true
@@ -233,6 +235,7 @@ class AbideNotificationListener : NotificationListenerService() {
 
     companion object {
         private const val TICK_MS = 30_000L
+        private val SYSTEM_PACKAGES = setOf("android", "com.android.systemui")
         private const val CHUNK_MS = 10 * 60_000L
         private const val RELEASE_MS = 1_000L
         private const val SLACK_MS = 5_000L

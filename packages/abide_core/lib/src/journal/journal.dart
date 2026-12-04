@@ -1,4 +1,5 @@
-enum EntryKind { prayer, note }
+/// A prayer request, a free note, or a committed Scripture study (Markdown).
+enum EntryKind { prayer, note, study }
 
 /// A prayer request or a reflection. Plain text, stored on-device.
 class JournalEntry {

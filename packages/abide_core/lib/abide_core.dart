@@ -15,5 +15,6 @@ export 'src/rules/rule_engine.dart';
 export 'src/rules/work_length.dart';
 export 'src/scripture/bible.dart';
 export 'src/state/abide_state.dart';
+export 'src/study/study.dart';
 export 'src/vault/frontmatter.dart';
 export 'src/vault/vault_formats.dart';

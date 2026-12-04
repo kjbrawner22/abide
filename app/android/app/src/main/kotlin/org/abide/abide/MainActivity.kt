@@ -55,6 +55,19 @@ class MainActivity : FlutterActivity() {
     private var pendingContact: MethodChannel.Result? = null
     private var pendingVault: MethodChannel.Result? = null
 
+    /** Back in Abide: an app opened from its journal (Obsidian) no longer
+     *  counts as prayer time. */
+    override fun onResume() {
+        super.onResume()
+        val store = PolicyStore(this)
+        if (store.appFocusPackage() != null) {
+            store.setAppFocus(null, 0L)
+            val context = applicationContext
+            background.execute { QuietMode.apply(context) }
+            AbideNotificationListener.requestReconcile()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         pendingPause = pauseFrom(intent)
@@ -146,7 +159,6 @@ class MainActivity : FlutterActivity() {
                 }
                 "privacyCheck" -> offMain(result) { privacyCheck() }
                 "startAppFocus" -> {
-                    AbideAccessibilityService.appFocusStarted()
                     PolicyStore(this).setAppFocus(call.argument<String>("package"),
                         call.argument<Number>("untilMs")?.toLong() ?: 0L)
                     QuietMode.apply(this)

@@ -115,7 +115,9 @@ class _JournalScreenState extends State<JournalScreen> with WidgetsBindingObserv
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final vault = app.state.vault;
-    final entries = (_entries ?? const <JournalEntry>[]).where((e) => e.kind == _tab).toList()
+    final entries = (_entries ?? const <JournalEntry>[])
+        .where((e) => e.kind == _tab || (_tab == EntryKind.note && e.kind == EntryKind.study))
+        .toList()
       ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     final open = entries.where((e) => !e.isAnswered).toList();
     final answered = entries.where((e) => e.isAnswered).toList();
@@ -233,7 +235,7 @@ class _EntryTile extends StatelessWidget {
       if (p.id == entry.personId) person = p;
     }
     final scheme = Theme.of(context).colorScheme;
-    final note = entry.kind == EntryKind.note;
+    final note = entry.kind != EntryKind.prayer;
     final meta = [
       note && app.state.vault != null
           ? '${formatShortDate(entry.createdAt)}, ${formatTime(context, entry.createdAt)}'

@@ -4,6 +4,8 @@ Goal: Abide's prayer list and journal live in the person's Obsidian vault as
 plain Markdown, edited in Obsidian's own editor, without Abide ever touching
 the network.
 
+![A study and the prayer list in Abide and in Obsidian](screenshots/obsidian.png)
+
 ## Decisions (2026-12-03)
 
 | Question | Decision |

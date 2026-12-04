@@ -12,6 +12,33 @@ Android device test log: [docs/android-device-test.md](docs/android-device-test.
 
 ![Abide on Android: home, the Pause, a texting draft, partner PIN, prayer, evening prayer, window editor, people](docs/screenshots/overview.png)
 
+### Scripture study
+
+![Study notes: verses selected with the note panel below, a phrase long-pressed, writing with the keyboard up, and the Finish screen](docs/screenshots/study.png)
+
+In the reader, tap a verse to write about it; tap more to widen the range.
+Long-press for just a phrase, or note the whole chapter. The text stays
+readable above the panel. **Finish** gathers every note in Bible order, adds an
+optional reflection, and saves them together.
+[More](docs/study-plan.md).
+
+### In your Obsidian vault
+
+![The study as an Obsidian note, an earlier note shown in the reader, the prayer list in Abide, and the prayer list in Obsidian](docs/screenshots/obsidian.png)
+
+A study becomes one Markdown note: verses and phrases quoted, whole chapters by
+reference, linked from that day's daily note. A dot in the reader marks what you
+wrote last time. The prayer list lives in the vault too, one note per prayer.
+[More](docs/obsidian-plan.md).
+
+### Held notifications
+
+<img src="docs/screenshots/peek-clear.png" width="300" alt="Held notifications, one being swiped away to clear">
+
+During a window, notifications from paused apps wait until it ends. A peek
+shows what's waiting; swipe one away (or *Clear all*) and it won't come back.
+[More](docs/notifications-plan.md).
+
 ## Layout
 
 ```

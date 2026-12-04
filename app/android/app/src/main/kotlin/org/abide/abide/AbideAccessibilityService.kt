@@ -63,15 +63,15 @@ class AbideAccessibilityService : AccessibilityService() {
     private fun followAppFocus(pkg: String) {
         val target = store.appFocusPackage() ?: return
         val now = System.currentTimeMillis()
-        if (pkg == target && store.activeAppFocus(now) == target) {
-            appFocusSeen = true
-            store.setAppFocus(target, now + APP_FOCUS_LEASE_MS)
-        } else if (pkg == packageName && !appFocusSeen) {
-            // Abide's own windows settling while it hands off to the app —
-            // not a return to Abide yet. (Ending here paused Obsidian.)
+        if (pkg == packageName) {
+            // Abide's own window events also fire while it's in the background
+            // (a route or message closing just after the hand-off), so they
+            // can't mean "back in Abide". MainActivity.onResume ends it instead.
             return
+        }
+        if (pkg == target && store.activeAppFocus(now) == target) {
+            store.setAppFocus(target, now + APP_FOCUS_LEASE_MS)
         } else {
-            appFocusSeen = false
             store.setAppFocus(null, 0L)
             QuietMode.apply(this)
             AbideNotificationListener.requestReconcile() // release what it held
@@ -121,13 +121,6 @@ class AbideAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        /** Whether the app opened from Abide has come to the front yet. */
-        @Volatile private var appFocusSeen = false
-
-        /** Abide is about to open the app: wait for it before following. */
-        fun appFocusStarted() {
-            appFocusSeen = false
-        }
 
         private const val RECHECK_MS = 30_000L
         private const val DEBOUNCE_MS = 2_000L

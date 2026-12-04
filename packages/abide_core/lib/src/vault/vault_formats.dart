@@ -54,6 +54,9 @@ class VaultLayout {
   final String dailyFormat;
 
   String get prayersFolder => _join(abideFolder, 'Prayers');
+
+  /// Committed Scripture studies, one note each.
+  String get studyFolder => _join(abideFolder, 'Study');
   String get prayerListBase => _join(abideFolder, 'Prayer list.base');
 
   String dailyNotePath(DateTime day) => _join(dailyFolder, '${MomentFormat.format(day, dailyFormat)}.md');
