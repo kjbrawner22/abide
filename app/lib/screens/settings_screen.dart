@@ -10,6 +10,7 @@ import '../controller.dart';
 import '../platform/abide_platform.dart';
 import '../widgets/common.dart';
 import 'all_apps_screen.dart';
+import 'inbox_screen.dart';
 import 'people_screen.dart';
 import 'obsidian_settings.dart';
 import 'privacy_screen.dart';
@@ -140,6 +141,11 @@ class SettingsScreen extends StatelessWidget {
                 ),
             ]),
           ),
+          TextRow('Inbox review',
+              subtitle: app.reviewSchedule.enabled
+                  ? '${formatWeekdays(app.reviewSchedule.weekdays)}, ${formatMinuteOfDay(context, app.reviewSchedule.minute)}'
+                  : 'Off',
+              onTap: () => _push(context, const ReviewScheduleScreen())),
           const SectionLabel('Your data'),
           const ObsidianRow(),
           TextRow('Your privacy',

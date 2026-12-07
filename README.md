@@ -39,6 +39,16 @@ During a window, notifications from paused apps wait until it ends. A peek
 shows what's waiting; swipe one away (or *Clear all*) and it won't come back.
 [More](docs/notifications-plan.md).
 
+### Inbox
+
+![Jotting from the Pause, the review card on the home screen, sorting the inbox, and the review schedule](docs/screenshots/inbox.png)
+
+When something comes to mind, jot it down from the home screen or the Pause
+(that counts as stepping away). On the days and time you choose, a card on the
+home screen invites a review: each jot becomes a todo, done, or dropped. It's
+never a notification, and it waits until quiet windows end. With a vault, it's
+`Abide/Inbox.md` in the Tasks plugin's format. [More](docs/inbox-plan.md).
+
 ## Layout
 
 ```

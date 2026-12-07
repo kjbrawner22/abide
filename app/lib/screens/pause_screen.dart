@@ -8,6 +8,7 @@ import '../platform/abide_platform.dart';
 import '../reach_out.dart';
 import '../widgets/common.dart';
 import '../widgets/pin_pad.dart';
+import 'inbox_screen.dart';
 import 'people_screen.dart';
 import 'pray_screen.dart';
 
@@ -187,14 +188,20 @@ class _PauseScreenState extends State<PauseScreen> {
     // trade one distraction for another.
     if (widget.window.kind == WindowKind.work) {
       return [
-        OutlinedButton(
-          onPressed: () => _stepAway(PauseOutcome.prayed, then: () async {
-            final ref = Reference.parse('Proverbs 16:3');
-            await Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => PrayScreen(line: app.passageText(ref), reference: ref.label)));
-          }),
-          child: const Text('Pray for a minute'),
-        ),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => _stepAway(PauseOutcome.prayed, then: () async {
+                final ref = Reference.parse('Proverbs 16:3');
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => PrayScreen(line: app.passageText(ref), reference: ref.label)));
+              }),
+              child: const Text('Pray for a minute'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: _jotButton()),
+        ]),
         const SizedBox(height: 10),
         FilledButton(
           onPressed: () => _stepAway(PauseOutcome.closed),
@@ -209,12 +216,18 @@ class _PauseScreenState extends State<PauseScreen> {
     final gap = const SizedBox(height: 10);
 
     return [
-      OutlinedButton(
-        onPressed: () => _stepAway(PauseOutcome.prayed, then: () async {
-          await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrayScreen()));
-        }),
-        child: const Text('Pray for a minute'),
-      ),
+      Row(children: [
+        Expanded(
+          child: OutlinedButton(
+            onPressed: () => _stepAway(PauseOutcome.prayed, then: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PrayScreen()));
+            }),
+            child: const Text('Pray for a minute'),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(child: _jotButton()),
+      ]),
       gap,
       if (person != null) ...[
         Row(children: [
@@ -272,6 +285,15 @@ class _PauseScreenState extends State<PauseScreen> {
       ),
     ];
   }
+
+  /// Often the urge to open an app is a thought trying to get out: park it,
+  /// and that counts as stepping away.
+  Widget _jotButton() => OutlinedButton(
+        onPressed: () async {
+          if (await showJotSheet(context) > 0) await _stepAway(PauseOutcome.jotted);
+        },
+        child: const Text('Jot it down'),
+      );
 
   Widget _continueButton(BuildContext context, PauseStep step) {
     if (step == PauseStep.waiting) {

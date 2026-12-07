@@ -33,7 +33,7 @@ class PauseSettings {
 
 /// What the person did at the Pause. Everything except [continued] means
 /// they stepped away — the outcome the screen is designed to make easy.
-enum PauseOutcome { closed, prayed, called, texted, askedForPrayer, continued, pinFailed }
+enum PauseOutcome { closed, prayed, called, texted, askedForPrayer, jotted, continued, pinFailed }
 
 enum PauseStep {
   /// Counting down; "Continue anyway" not yet available. Back-out always is.

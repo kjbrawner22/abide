@@ -188,6 +188,7 @@ void main() {
 
   testWidgets('reader shows a chapter and ends with a full stop', (tester) async {
     await pumpAbide(tester);
+    await tester.scrollUntilVisible(find.text('Scripture'), 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.text('Scripture'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Ruth'));

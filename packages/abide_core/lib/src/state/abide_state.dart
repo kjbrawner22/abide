@@ -1,3 +1,4 @@
+import '../inbox/inbox.dart';
 import '../journal/journal.dart';
 import '../pause/pause_flow.dart';
 import '../people/people.dart';
@@ -30,6 +31,9 @@ class AbideState {
     this.quietWhileReading = true,
     this.vault,
     this.studyDraft,
+    this.inbox = '',
+    this.reviewSchedule,
+    this.lastReviewAt,
   });
 
   factory AbideState.initial() => AbideState(policy: Policy(windows: defaultWindows()));
@@ -59,6 +63,16 @@ class AbideState {
 
   /// A Scripture study in progress, kept until its notes are committed.
   final StudySession? studyDraft;
+
+  /// Jots and todos as Markdown (see InboxFormat), when there is no vault.
+  final String inbox;
+
+  /// When the inbox review shows. Null until chosen (then the suggested one
+  /// applies).
+  final ReviewSchedule? reviewSchedule;
+
+  /// The last time the inbox was reviewed (or the review card dismissed).
+  final DateTime? lastReviewAt;
 
   /// Hold notifications while praying, reading Scripture or journaling.
   final bool quietWhileReading;
@@ -102,6 +116,9 @@ class AbideState {
     bool clearVault = false,
     StudySession? studyDraft,
     bool clearStudyDraft = false,
+    String? inbox,
+    ReviewSchedule? reviewSchedule,
+    DateTime? lastReviewAt,
   }) =>
       AbideState(
         policy: policy ?? this.policy,
@@ -121,6 +138,9 @@ class AbideState {
         quietWhileReading: quietWhileReading ?? this.quietWhileReading,
         vault: clearVault ? null : (vault ?? this.vault),
         studyDraft: clearStudyDraft ? null : (studyDraft ?? this.studyDraft),
+        inbox: inbox ?? this.inbox,
+        reviewSchedule: reviewSchedule ?? this.reviewSchedule,
+        lastReviewAt: lastReviewAt ?? this.lastReviewAt,
       );
 
   // ---- Convenience updates -------------------------------------------------
@@ -226,6 +246,9 @@ class AbideState {
         'quietWhileReading': quietWhileReading,
         'vault': vault?.toJson(),
         'studyDraft': studyDraft?.toJson(),
+        'inbox': inbox,
+        'reviewSchedule': reviewSchedule?.toJson(),
+        'lastReviewAt': lastReviewAt?.toIso8601String(),
       };
 
   factory AbideState.fromJson(Map<String, Object?> j) {
@@ -257,6 +280,9 @@ class AbideState {
       quietWhileReading: j['quietWhileReading'] as bool? ?? true,
       vault: VaultConfig.fromJson(j['vault']),
       studyDraft: StudySession.fromJson(j['studyDraft']),
+      inbox: j['inbox'] as String? ?? '',
+      reviewSchedule: ReviewSchedule.fromJson(j['reviewSchedule']),
+      lastReviewAt: DateTime.tryParse(j['lastReviewAt'] as String? ?? ''),
       peeksUsed: {
         for (final e in ((j['peeksUsed'] as Map?) ?? const {}).entries)
           if (e.value is int) e.key as String: e.value as int

@@ -9,6 +9,7 @@ import '../platform/abide_platform.dart';
 import '../platform/demo_platform.dart';
 import '../widgets/common.dart';
 import 'all_apps_screen.dart';
+import 'inbox_screen.dart';
 import 'journal_screen.dart';
 import 'office_screen.dart';
 import 'pause_screen.dart';
@@ -51,7 +52,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      AppScope.read(context).refreshPlatform();
+      AppScope.read(context)
+        ..refreshPlatform()
+        ..loadJots(); // ticked off in Obsidian meanwhile
       setState(() {});
     }
   }
@@ -107,9 +110,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                           : null,
                     ),
                     ..._heldLine(context, app),
+                    ..._dueLine(context, app, window),
                   ],
                 ),
               ),
+              if (window == null && app.reviewDue) _ReviewCard(onOpen: () => _push(const InboxScreen())),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 28, 20, 4),
                 child: InkWell(
@@ -132,9 +137,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               ..._essentials(context, app),
               const SectionLabel('Abide'),
               ..._workRow(context, app),
+              TextRow('Jot something down', onTap: _jot),
               TextRow('${office.title} prayer', onTap: () => _push(const OfficeScreen())),
               TextRow('Scripture', onTap: () => _push(const ReaderScreen())),
               TextRow('Prayer list & journal', onTap: () => _push(const JournalScreen())),
+              TextRow('Inbox', onTap: () => _push(const InboxScreen())),
               TextRow('People', onTap: () => _push(const PeopleScreen())),
               const SizedBox(height: 16),
               Padding(
@@ -202,6 +209,34 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     ];
   }
 
+  Future<void> _jot() async {
+    if (await showJotSheet(context) > 0 && mounted) await offerReviewSchedule(context);
+  }
+
+  /// Todos due today (or overdue), outside quiet windows: "Today: Call the
+  /// plumber". No count of the inbox, so it doesn't work like a badge.
+  List<Widget> _dueLine(BuildContext context, AppController app, QuietWindow? window) {
+    if (window != null) return const [];
+    final due = app.dueTodos();
+    if (due.isEmpty) return const [];
+    final names = due.take(2).map((j) => j.text).join(' · ');
+    final more = due.length > 2 ? ' · and more' : '';
+    return [
+      InkWell(
+        onTap: () => _push(const InboxScreen()),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8, left: 18),
+          child: Text('Today: $names$more',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  )),
+        ),
+      ),
+    ];
+  }
+
   /// "Begin work" when idle; "End work" (with the intention) while a session
   /// runs. A work schedule that's in force needs no button.
   List<Widget> _workRow(BuildContext context, AppController app) {
@@ -241,6 +276,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         if (app.essentials[e] != null)
           TextRow(labels[e]!, onTap: () => app.platform.launchApp(app.essentials[e]!)),
     ];
+  }
+}
+
+/// The scheduled inbox review: a quiet invitation, never a notification.
+class _ReviewCard extends StatelessWidget {
+  const _ReviewCard({required this.onOpen});
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 24, 20, 0),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onOpen,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 16, 8, 8),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: scheme.outline),
+          ),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Inbox review', style: textTheme.titleMedium),
+            const SizedBox(height: 2),
+            Text('Sort what you jotted down, whenever you\'re ready.',
+                style: textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(
+                onPressed: () => AppScope.read(context).markReviewed(),
+                child: const Text('Not now'),
+              ),
+              TextButton(onPressed: onOpen, child: const Text('Review')),
+            ]),
+          ]),
+        ),
+      ),
+    );
   }
 }
 

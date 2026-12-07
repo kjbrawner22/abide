@@ -24,6 +24,13 @@ abstract class JournalStore {
 
   /// Every note from committed studies, for showing beside the text.
   Future<List<PastStudyNote>> loadStudies();
+
+  /// The inbox as Markdown (see InboxFormat); null if there is none yet.
+  Future<String?> readInbox();
+  Future<void> writeInbox(String md);
+
+  /// A line in today's daily note after a review (vault only).
+  Future<void> logReview(String summary);
 }
 
 List<PastStudyNote> _pastNotes(String md, {required String title, DateTime? date, String? path}) {
@@ -75,6 +82,15 @@ class LocalJournalStore implements JournalStore {
       ];
 
   static String _title(String text) => StudyFormat.splitEntry(text).title;
+
+  @override
+  Future<String?> readInbox() async => app.state.inbox.isEmpty ? null : app.state.inbox;
+
+  @override
+  Future<void> writeInbox(String md) => app.updateQuietly((s) => s.copyWith(inbox: md));
+
+  @override
+  Future<void> logReview(String summary) async {}
 }
 
 class VaultWriteException implements Exception {
@@ -212,6 +228,20 @@ class VaultJournalStore implements JournalStore {
       out.addAll(_pastNotes(md, title: title, path: path));
     }
     return out;
+  }
+
+  @override
+  Future<String?> readInbox() => app.platform.vaultRead(vault.uri, layout.inboxFile);
+
+  @override
+  Future<void> writeInbox(String md) => _write(layout.inboxFile, md);
+
+  @override
+  Future<void> logReview(String summary) async {
+    final when = app.now();
+    final path = layout.dailyNotePath(when);
+    final existing = await app.platform.vaultRead(vault.uri, path);
+    await _write(path, DailyNotes.append(existing, when, summary));
   }
 
   /// The note to open in Obsidian for [e].

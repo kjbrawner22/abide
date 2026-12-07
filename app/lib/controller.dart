@@ -115,6 +115,7 @@ class AppController extends ChangeNotifier {
     notifyListeners();
     await refreshPlatform();
     await _sync();
+    await loadJots();
   }
 
   Future<void> refreshPlatform() async {
@@ -139,6 +140,14 @@ class AppController extends ChangeNotifier {
       notifyListeners();
     }
     await _sync();
+  }
+
+  /// Saves without re-syncing the rules to the phone (for things that change
+  /// often and don't affect them: the inbox, the last review).
+  Future<void> updateQuietly(AbideState Function(AbideState s) change) async {
+    _state = change(_state);
+    notifyListeners();
+    await store.save(_state);
   }
 
   Future<void> _sync() async {
@@ -262,6 +271,7 @@ class AppController extends ChangeNotifier {
     await update((s) => s.copyWith(vault: config));
     _pastStudy = null;
     await VaultJournalStore(this, config).ensurePrayerList();
+    await loadJots();
   }
 
   /// Moves Abide's own prayers and notes into the vault. Each entry is removed
@@ -281,6 +291,17 @@ class AppController extends ChangeNotifier {
       moved++;
       await update((s) => s.removeEntry(e.id));
     }
+    final local = _state.inbox;
+    if (local.isNotEmpty) {
+      try {
+        await store.writeInbox(InboxFormat.merge(await store.readInbox(), local));
+        moved += InboxFormat.parse(local).length;
+        await updateQuietly((s) => s.copyWith(inbox: ''));
+      } on VaultWriteException {
+        // stays in Abide; try again later
+      }
+      await loadJots();
+    }
     return moved;
   }
 
@@ -290,8 +311,110 @@ class AppController extends ChangeNotifier {
     if (v == null) return;
     await update((s) => s.copyWith(clearVault: true));
     _pastStudy = null;
+    await loadJots();
     await platform.releaseVault(v.uri).catchError((Object _) {});
   }
+
+  // ---- Inbox ---------------------------------------------------------------
+
+  List<Jot> _jots = const [];
+
+  /// Jots and todos as last read (re-read on resume and after each change).
+  List<Jot> get jots => _jots;
+
+  ReviewSchedule get reviewSchedule => _state.reviewSchedule ?? ReviewSchedule.suggested;
+
+  DateTime get _today {
+    final n = now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  Future<void> loadJots() async {
+    try {
+      _jots = InboxFormat.parse(await journalStore.readInbox());
+    } catch (e) {
+      debugPrint('Abide: could not read the inbox: $e');
+    }
+    notifyListeners();
+  }
+
+  /// Inbox changes run one at a time: each reads the file, changes it and
+  /// writes it, so two quick jots must not overlap.
+  Future<void> _inboxQueue = Future.value();
+
+  Future<T> _serially<T>(Future<T> Function() change) {
+    final run = _inboxQueue.then((_) => change());
+    _inboxQueue = run.then((_) {}, onError: (Object _) {});
+    return run;
+  }
+
+  /// Adds [text] to the inbox. Throws [VaultWriteException] if the vault
+  /// can't be written.
+  Future<void> jot(String text) => _serially(() async {
+        if (text.trim().isEmpty) return;
+        final store = journalStore;
+        final md = InboxFormat.add(await store.readInbox(), Jot(text: text, created: _today));
+        await store.writeInbox(md);
+        _jots = InboxFormat.parse(md);
+        // The first jot starts the clock: no review card for it until the
+        // next scheduled time.
+        if (_state.lastReviewAt == null) await markReviewed();
+        notifyListeners();
+      });
+
+  /// Replaces [old] with [updated] (or removes it). Returns false, and
+  /// re-reads the inbox, if [old] was changed elsewhere (in Obsidian).
+  Future<bool> updateJot(Jot old, Jot? updated) => _serially(() async {
+        final store = journalStore;
+        final md = await store.readInbox();
+        final next = md == null ? null : InboxFormat.replace(md, old, updated);
+        if (next == null) {
+          await loadJots();
+          return false;
+        }
+        await store.writeInbox(next);
+        _jots = InboxFormat.parse(next);
+        notifyListeners();
+        return true;
+      });
+
+  Future<bool> setJotDone(Jot j, bool done) =>
+      updateJot(j, done ? j.copyWith(doneAt: _today) : j.copyWith(clearDone: true));
+
+  /// Moves a jot from the inbox to the todo list, with an optional day.
+  Future<bool> makeTodo(Jot j, DateTime? due) =>
+      updateJot(j, due == null ? j.copyWith(inInbox: false, clearDue: true) : j.copyWith(inInbox: false, due: due));
+
+  /// Whether the review card shows on the home screen now.
+  bool get reviewDue => engine.reviewDue(
+        policy: _state.policy,
+        schedule: reviewSchedule,
+        now: now(),
+        lastReviewAt: _state.lastReviewAt,
+        jots: _jots,
+      );
+
+  /// Open todos due today or earlier, soonest first.
+  List<Jot> dueTodos() => [
+        for (final j in _jots)
+          if (!j.inInbox && j.dueBy(now())) j
+      ]..sort((a, b) => a.due!.compareTo(b.due!));
+
+  /// The next scheduled review, and when it will actually show (later, if a
+  /// quiet window is in force then).
+  ({DateTime at, DateTime? shows})? nextReview() {
+    final at = reviewSchedule.next(now());
+    if (at == null) return null;
+    return (at: at, shows: engine.reviewShowsAt(_state.policy, at));
+  }
+
+  /// Opening the inbox, or "Not now" on the card.
+  Future<void> markReviewed() => updateQuietly((s) => s.copyWith(lastReviewAt: now()));
+
+  /// Choosing a schedule the first time counts as a review, so the card
+  /// doesn't appear right after the first jot.
+  Future<void> setReviewSchedule(ReviewSchedule s) => updateQuietly(
+      (st) => st.copyWith(reviewSchedule: s, lastReviewAt: st.lastReviewAt ?? now()));
 
   // ---- Quiet while praying and reading ---------------------------------------
 

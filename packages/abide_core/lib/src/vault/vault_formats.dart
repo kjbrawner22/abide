@@ -57,6 +57,8 @@ class VaultLayout {
 
   /// Committed Scripture studies, one note each.
   String get studyFolder => _join(abideFolder, 'Study');
+  /// Jots and todos (Tasks plugin format).
+  String get inboxFile => _join(abideFolder, 'Inbox.md');
   String get prayerListBase => _join(abideFolder, 'Prayer list.base');
 
   String dailyNotePath(DateTime day) => _join(dailyFolder, '${MomentFormat.format(day, dailyFormat)}.md');
